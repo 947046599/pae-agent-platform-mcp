@@ -1,0 +1,222 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import fsp from "node:fs/promises";
+import path from "node:path";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { createGatewayServer } from "../src/gateway-server.js";
+import { MCP_ROOT } from "./helpers.mjs";
+import { makeTempRoot, removeTempRoot, writeManifest } from "./fixtures.mjs";
+
+const AGENT_BIN = path.join(MCP_ROOT, "bin", "pae-agent.js");
+
+function waitMarker(child, marker) {
+  return new Promise((resolve, reject) => {
+    let output = "";
+    const timer = setTimeout(() => reject(new Error("本地 Agent 启动超时\n" + output)), 15000);
+    child.once("error", (error) => {
+      clearTimeout(timer);
+      reject(error);
+    });
+    child.once("close", (code) => {
+      clearTimeout(timer);
+      reject(new Error("本地 Agent 提前退出，退出码 " + code + "\n" + output));
+    });
+    const consume = (chunk) => {
+      output = (output + chunk).slice(-6000);
+      const line = output.split(/\r?\n/).find((item) => item.startsWith(marker));
+      if (!line) return;
+      clearTimeout(timer);
+      resolve(JSON.parse(line.slice(marker.length)));
+    };
+    child.stdout.setEncoding("utf8");
+    child.stderr.setEncoding("utf8");
+    child.stdout.on("data", consume);
+    child.stderr.on("data", consume);
+  });
+}
+
+async function connect(url, deviceId) {
+  const client = new Client({ name: "gateway-agent-test", version: "1.0.0" });
+  const transport = new StreamableHTTPClientTransport(new URL(url), {
+    requestInit: { headers: { "x-pae-device": deviceId } },
+  });
+  await client.connect(transport);
+  return { client, transport };
+}
+
+function agentEnvironment(gatewayUrl, root, name) {
+  return {
+    ...process.env,
+    PAE_AGENT_GATEWAY_URL: gatewayUrl,
+    PAE_AGENT_NAME: name,
+    PAE_AGENT_STATE_FILE: path.join(root, ".pae-agent.json"),
+    PAE_AGENT_CLIENT_CONFIG_FILE: path.join(root, ".pae-agent-mcp.json"),
+    PAE_MCP_COMMUNITY_STATE_URL: "",
+  };
+}
+
+function initAgent(gatewayUrl, root, name) {
+  const child = spawn(process.execPath, [AGENT_BIN, "init"], {
+    cwd: MCP_ROOT,
+    env: agentEnvironment(gatewayUrl, root, name),
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  return child;
+}
+
+function runAgent(gatewayUrl, dataRoot, name) {
+  const child = spawn(process.execPath, [AGENT_BIN, "run"], {
+    cwd: MCP_ROOT,
+    env: {
+      ...agentEnvironment(gatewayUrl, dataRoot, name),
+      PAE_MCP_DATA_ROOT: dataRoot,
+      PAE_AGENT_LOCAL_HOST: "127.0.0.1",
+      PAE_AGENT_LOCAL_PORT: "0",
+    },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  return child;
+}
+
+async function stopAgent(child) {
+  if (!child || child.exitCode !== null || child.signalCode !== null) return;
+  const closed = once(child, "close");
+  child.kill();
+  await closed;
+}
+
+test("同一网关下两个本地 Agent 自动获得独立通道，数据与资源互不串用", async (t) => {
+  const rootA = await makeTempRoot();
+  const rootB = await makeTempRoot();
+  await writeManifest(rootA, "alpha-group", { name: "用户 A 的数据组" });
+  await writeManifest(rootB, "beta-group", { name: "用户 B 的数据组" });
+  const gateway = await createGatewayServer({ host: "127.0.0.1", port: 0 });
+  let initA;
+  let initB;
+  let agentA;
+  let agentB;
+  let linkA;
+  let linkB;
+  t.after(async () => {
+    if (linkA) await linkA.transport.close();
+    if (linkB) await linkB.transport.close();
+    await stopAgent(agentA);
+    await stopAgent(agentB);
+    await stopAgent(initA);
+    await stopAgent(initB);
+    await gateway.close();
+    await removeTempRoot(rootA);
+    await removeTempRoot(rootB);
+  });
+
+  initA = initAgent(gateway.baseUrl, rootA, "用户 A");
+  initB = initAgent(gateway.baseUrl, rootB, "用户 B");
+  const [initializedA, initializedB] = await Promise.all([
+    waitMarker(initA, "PAE_AGENT_INITIALIZED "),
+    waitMarker(initB, "PAE_AGENT_INITIALIZED "),
+  ]);
+  assert.notEqual(initializedA.deviceId, initializedB.deviceId);
+  assert.equal(initializedA.mcpUrl, gateway.baseUrl + "/mcp");
+  assert.equal(initializedB.mcpUrl, gateway.baseUrl + "/mcp");
+  const clientConfig = JSON.parse(await fsp.readFile(path.join(rootA, ".pae-agent-mcp.json"), "utf8"));
+  assert.equal(clientConfig.mcpServers.pae.url, initializedA.mcpUrl);
+  assert.equal(clientConfig.mcpServers.pae.headers["X-PAE-Device"], initializedA.deviceId);
+
+  linkA = await connect(initializedA.mcpUrl, initializedA.deviceId);
+  linkB = await connect(initializedB.mcpUrl, initializedB.deviceId);
+  const listed = await linkA.client.listTools();
+  assert.ok(listed.tools.some((tool) => tool.name === "list_data_groups"));
+  assert.ok(listed.tools.some((tool) => tool.name === "refresh_community_daily"));
+
+  const offline = await linkA.client.callTool({ name: "list_data_groups", arguments: {} });
+  assert.equal(offline.isError, true);
+  assert.equal(offline.structuredContent.error.code, "agent_offline");
+
+  agentA = runAgent(gateway.baseUrl, rootA, "用户 A");
+  agentB = runAgent(gateway.baseUrl, rootB, "用户 B");
+  const [readyA, readyB] = await Promise.all([
+    waitMarker(agentA, "PAE_AGENT_READY "),
+    waitMarker(agentB, "PAE_AGENT_READY "),
+  ]);
+  assert.equal(readyA.deviceId, initializedA.deviceId);
+  assert.equal(readyB.deviceId, initializedB.deviceId);
+
+  const [groupsA, groupsB] = await Promise.all([
+    linkA.client.callTool({ name: "list_data_groups", arguments: {} }),
+    linkB.client.callTool({ name: "list_data_groups", arguments: {} }),
+  ]);
+  assert.equal(groupsA.isError, undefined, JSON.stringify(groupsA.structuredContent));
+  assert.equal(groupsB.isError, undefined, JSON.stringify(groupsB.structuredContent));
+  assert.deepEqual(
+    groupsA.structuredContent.groups.map((group) => group.group),
+    ["alpha-group"],
+  );
+  assert.deepEqual(
+    groupsB.structuredContent.groups.map((group) => group.group),
+    ["beta-group"],
+  );
+
+  const foreign = await linkA.client.callTool({
+    name: "get_host_analyzer",
+    arguments: { group: "beta-group" },
+  });
+  assert.equal(foreign.isError, true);
+  assert.equal(foreign.structuredContent.error.code, "missing_group");
+
+  const hostPage = await linkA.client.callTool({ name: "get_host_analyzer", arguments: {} });
+  assert.equal(hostPage.isError, undefined, JSON.stringify(hostPage.structuredContent));
+  const resource = await linkA.client.readResource({ uri: hostPage.structuredContent.artifact.uri });
+  assert.match(resource.contents[0].text, /Host/);
+
+  await linkA.transport.close();
+  linkA = null;
+  await stopAgent(agentA);
+  agentA = runAgent(gateway.baseUrl, rootA, "用户 A");
+  const restarted = await waitMarker(agentA, "PAE_AGENT_READY ");
+  assert.equal(restarted.deviceId, readyA.deviceId, "Agent 重启后应沿用原设备身份");
+  linkA = await connect(initializedA.mcpUrl, initializedA.deviceId);
+  const afterRestart = await linkA.client.callTool({ name: "list_data_groups", arguments: {} });
+  assert.deepEqual(afterRestart.structuredContent.groups.map((group) => group.group), ["alpha-group"]);
+
+  const missingDevice = await fetch(gateway.baseUrl + "/mcp", {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      accept: "application/json, text/event-stream",
+      "x-pae-device": "not-a-real-device",
+    },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: {} }),
+  });
+  assert.equal(missingDevice.status, 401);
+});
+
+test("网关重启后保留永久设备身份，本地 Agent 不需要重新配置", async (t) => {
+  const root = await makeTempRoot();
+  const stateFile = path.join(root, "gateway-channels.json");
+  let gateway = await createGatewayServer({ host: "127.0.0.1", port: 0, stateFile });
+  let initializer;
+  let agent;
+  t.after(async () => {
+    await stopAgent(agent);
+    await stopAgent(initializer);
+    await gateway.close();
+    await removeTempRoot(root);
+  });
+
+  initializer = initAgent(gateway.baseUrl, root, "持久通道用户");
+  const first = await waitMarker(initializer, "PAE_AGENT_INITIALIZED ");
+  agent = runAgent(gateway.baseUrl, root, "持久通道用户");
+  const firstRun = await waitMarker(agent, "PAE_AGENT_READY ");
+  assert.equal(firstRun.deviceId, first.deviceId);
+  await stopAgent(agent);
+  await gateway.close();
+
+  gateway = await createGatewayServer({ host: "127.0.0.1", port: 0, stateFile });
+  agent = runAgent(gateway.baseUrl, root, "持久通道用户");
+  const second = await waitMarker(agent, "PAE_AGENT_READY ");
+  assert.equal(second.deviceId, first.deviceId);
+  assert.equal(second.mcpUrl, gateway.baseUrl + "/mcp");
+});

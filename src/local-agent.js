@@ -1,0 +1,214 @@
+import fsp from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { createHttpServer } from "./http-server.js";
+import { callTool } from "./server.js";
+import { readRegisteredResource } from "./tools/model-structure.js";
+import { safeErrorMessage } from "./errors.js";
+
+function identityPath(configured) {
+  return configured || path.join(os.homedir(), ".pae-agent", "identity.json");
+}
+
+function clientConfigPath(configured, stateFile) {
+  return configured || path.join(path.dirname(stateFile), "mcp.json");
+}
+
+function agentHeaders(credential) {
+  return {
+    "x-pae-agent-id": credential.deviceId,
+    "x-pae-agent-secret": credential.secret,
+    "content-type": "application/json",
+  };
+}
+
+async function readCredential(stateFile) {
+  try {
+    const saved = JSON.parse(await fsp.readFile(stateFile, "utf8"));
+    const deviceId = String(saved.deviceId || saved.channelId || "");
+    if (deviceId && typeof saved.secret === "string") {
+      return { ...saved, deviceId };
+    }
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+  }
+  return null;
+}
+
+async function saveJson(filename, value) {
+  await fsp.mkdir(path.dirname(filename), { recursive: true });
+  const temporary = filename + ".pending-" + Date.now();
+  await fsp.writeFile(temporary, JSON.stringify(value, null, 2), { mode: 0o600 });
+  await fsp.rename(temporary, filename);
+}
+
+async function registerDevice(gatewayUrl, credential, profile) {
+  const response = await fetch(gatewayUrl + "/agent/register", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      ...(credential ? { deviceId: credential.deviceId, secret: credential.secret } : {}),
+      ...profile,
+    }),
+    signal: AbortSignal.timeout(15_000),
+  });
+  const payload = await response.json().catch(() => null);
+  if (!response.ok || !payload?.ok) {
+    throw new Error(payload?.message || `设备登记失败（HTTP ${response.status}）`);
+  }
+  return {
+    deviceId: String(payload.deviceId),
+    secret: String(payload.secret),
+    gatewayUrl,
+    mcpUrl: String(payload.mcpUrl),
+    headers: payload.headers || { "X-PAE-Device": String(payload.deviceId) },
+  };
+}
+
+function writeConfig(mcpUrl, headers) {
+  return {
+    mcpServers: {
+      pae: {
+        type: "http",
+        url: mcpUrl,
+        headers,
+      },
+    },
+  };
+}
+
+export async function initLocalAgent(options = {}) {
+  const gatewayUrl = String(options.gatewayUrl || "").replace(/\/+$/, "");
+  if (!gatewayUrl) throw new Error("缺少网关地址");
+  const stateFile = identityPath(options.stateFile);
+  const saved = await readCredential(stateFile);
+  if (saved?.gatewayUrl && saved.gatewayUrl !== gatewayUrl) {
+    throw new Error("该设备已绑定其他网关地址；如需更换服务器，请使用新的设备身份");
+  }
+  const registered = await registerDevice(gatewayUrl, saved, {
+    agentName: String(options.agentName || saved?.agentName || "PAE Agent"),
+    workbenchUrl: saved?.workbenchUrl || "",
+  });
+  const credential = {
+    deviceId: registered.deviceId,
+    secret: registered.secret,
+    gatewayUrl,
+    agentName: String(options.agentName || saved?.agentName || "PAE Agent"),
+    createdAt: saved?.createdAt || new Date().toISOString(),
+  };
+  await saveJson(stateFile, credential);
+  const clientConfigFile = clientConfigPath(options.clientConfigFile, stateFile);
+  await saveJson(clientConfigFile, writeConfig(registered.mcpUrl, registered.headers));
+  return {
+    deviceId: credential.deviceId,
+    mcpUrl: registered.mcpUrl,
+    headers: registered.headers,
+    clientConfigFile,
+    identityFile: stateFile,
+  };
+}
+
+async function postResult(gatewayUrl, credential, id, value) {
+  const response = await fetch(
+    gatewayUrl + `/agent/${encodeURIComponent(credential.deviceId)}/result`,
+    {
+      method: "POST",
+      headers: agentHeaders(credential),
+      body: JSON.stringify({ id, value }),
+      signal: AbortSignal.timeout(30_000),
+    },
+  );
+  if (!response.ok) throw new Error(`Agent 回传结果失败（HTTP ${response.status}）`);
+}
+
+async function executeJob(job) {
+  if (job.kind === "resource") {
+    try {
+      return { ok: true, value: await readRegisteredResource(job.uri) };
+    } catch (error) {
+      return { ok: false, error: { message: safeErrorMessage(error) } };
+    }
+  }
+  return callTool(job.name, job.args);
+}
+
+export async function runLocalAgent(options = {}) {
+  const dataRoot = String(process.env.PAE_MCP_DATA_ROOT || "").trim();
+  if (!dataRoot) throw new Error("本地 Agent 必须配置 PAE_MCP_DATA_ROOT");
+  const stateFile = identityPath(options.stateFile);
+  const saved = await readCredential(stateFile);
+  if (!saved) throw new Error("未找到永久设备身份；请先运行 pae-agent init");
+  const gatewayUrl = String(options.gatewayUrl || saved.gatewayUrl || "").replace(/\/+$/, "");
+  if (!gatewayUrl) throw new Error("永久设备身份缺少网关地址");
+
+  const localServer = options.localServer || await createHttpServer({
+    host: options.localHost || "127.0.0.1",
+    port: options.localPort ?? 8790,
+    authMode: "none",
+  });
+  const localPort = localServer.port;
+  const workbenchUrl = options.workbenchUrl || `http://127.0.0.1:${localPort}/workbench`;
+  let registered;
+  try {
+    registered = await registerDevice(gatewayUrl, saved, {
+      agentName: String(options.agentName || saved.agentName || "PAE Agent"),
+      workbenchUrl,
+    });
+  } catch (error) {
+    await localServer.close();
+    throw error;
+  }
+  const credential = {
+    ...saved,
+    deviceId: registered.deviceId,
+    gatewayUrl,
+    workbenchUrl,
+  };
+  await saveJson(stateFile, credential);
+  let running = true;
+  let activePoll = null;
+
+  async function pollLoop() {
+    while (running) {
+      activePoll = new AbortController();
+      try {
+        const response = await fetch(
+          gatewayUrl + `/agent/${encodeURIComponent(credential.deviceId)}/poll`,
+          {
+            headers: { "x-pae-agent-secret": credential.secret },
+            signal: activePoll.signal,
+          },
+        );
+        if (response.status === 204) continue;
+        if (!response.ok) throw new Error(`Agent 轮询失败（HTTP ${response.status}）`);
+        const job = await response.json();
+        void executeJob(job)
+          .then((value) => postResult(gatewayUrl, credential, job.id, value))
+          .catch((error) => process.stderr.write(`pae-agent job error: ${safeErrorMessage(error)}\n`));
+      } catch {
+        if (!running) break;
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+      }
+    }
+  }
+
+  const polling = pollLoop();
+  return {
+    deviceId: credential.deviceId,
+    mcpUrl: registered.mcpUrl,
+    headers: registered.headers,
+    workbenchUrl,
+    localPort,
+    localServer,
+    async close() {
+      running = false;
+      activePoll?.abort();
+      await polling;
+      await localServer.close();
+    },
+  };
+}
+
+export async function startLocalAgent(options = {}) {
+  return runLocalAgent(options);
+}

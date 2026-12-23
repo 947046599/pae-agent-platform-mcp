@@ -61,7 +61,8 @@ function toCallResult(outcome) {
   };
 }
 
-export function createServer(workbenchUrl) {
+export function createServer(workbenchUrl, options = {}) {
+  const executeTool = options.executeTool || callTool;
   const instructions =
     "PAE 分析 MCP。独立工作台的当前页面、刚改的参数或结果直接调用 get_workbench_context，无需操作浏览器。原平台联动使用 get_web_context。"
     + "问「数据组里有什么 / 挂了哪些文件」时调用 get_workbench_mounts（即使数据根未登记，只要网页持有挂载信息就能返回清单与本地登记状态）。"
@@ -82,11 +83,11 @@ export function createServer(workbenchUrl) {
     { name: "pae-mcp", version: "1.0.0" },
     { capabilities: { tools: { listChanged: false }, resources: {} }, instructions },
   );
-  registerModelStructureResources(server);
+  registerModelStructureResources(server, options.readResource);
   server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: TOOLS }));
   server.setRequestHandler(CallToolRequestSchema, async (request) => {
     const { name, arguments: args } = request.params || {};
-    const outcome = await callTool(name, args);
+    const outcome = await executeTool(name, args);
     if (name === "get_workbench" && !outcome.isError && workbenchUrl) outcome.result.url = workbenchUrl;
     if (name === "optimize_scheduler" && !outcome.isError && workbenchUrl) {
       outcome.result.view = new URL(outcome.result.view, workbenchUrl).href;

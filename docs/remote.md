@@ -1,5 +1,7 @@
 # PAE MCP 远程接入（Streamable HTTP `/mcp`）
 
+多用户共享服务器部署优先使用“云端网关 + 本地 Agent”的自动专属通道模式，见 [云端网关与本地 Agent](agent-gateway.md)。下文保留单数据根直连模式，适合可信组或本机访问。
+
 PAE MCP 通过 Streamable HTTP 提供 `POST/GET/DELETE /mcp`，通过 `GET /healthz` 提供健康检查。
 
 ## 启动

@@ -5,11 +5,15 @@
   "description": "联机版 MCP：云端部署、服务多用户的 PAE 分析工作台和 Streamable HTTP MCP 服务",
   "type": "module",
   "bin": {
-    "pae-mcp-http": "bin/pae-mcp-http.js"
+    "pae-mcp-http": "bin/pae-mcp-http.js",
+    "pae-gateway": "bin/pae-gateway.js",
+    "pae-agent": "bin/pae-agent.js"
   },
   "scripts": {
     "start": "node bin/pae-mcp-http.js",
     "start:http": "node bin/pae-mcp-http.js",
+    "start:gateway": "node bin/pae-gateway.js",
+    "start:agent": "node bin/pae-agent.js",
     "test": "node --test test/*.test.mjs",
     "test:http": "node --test test/http.test.mjs",
     "test:web-memory": "node --test test/web-memory.test.mjs",

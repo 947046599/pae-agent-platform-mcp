@@ -2,6 +2,10 @@
 
 PAE 联机版 MCP 面向云端部署，由一台服务器服务多个用户，提供 Streamable HTTP 工具接口和浏览器工作台。本仓库是联机版的开发起点，代码自单机版（pae-mcp-standalone）最新版本复制而来；多用户隔离、按用户划分数据根等联机能力将在此仓库继续实现。
 
+多用户部署可使用“云端网关 + 本地 Agent”模式：所有用户连接同一个 `/mcp` 地址，Agent 首次初始化时登记永久设备身份，之后执行需要文件的工具，用户数据始终留在各自电脑。该模式不需要登录页面或手工输入连接码，部署和配置见 [云端网关与本地 Agent](docs/agent-gateway.md)。
+
+最终用户的一次配置流程见 [PAE MCP 用户使用说明](docs/user-guide.md)。
+
 ## 本机启动
 
 需要 Node.js 22 或更新版本。在仓库根目录执行以下 PowerShell 命令。
@@ -23,7 +27,7 @@ npm start
 - **调度仿真**使用 aisbench 请求分布 HTML，可结合混部或 P/D 日志以及实测结果，比较调度参数、TTFT、TPOT 和请求时间线。
 - **Host 分析**支持 ftrace、perf script、Chrome Trace、CSV 和 XLSX。带调度事件的 trace 可展示线程视图、CPU 时间线及统计。
 - **模型结构分析**提供内置模型的结构图和前向算子路径。
-- **社区日报**可以读取本地 JSON 快照，也可以接入配置的日报服务。
+- **社区日报**由 MCP 直接读取公开上游并缓存，可查询近期 PR；不占用数据组，也不依赖网页或平台后端。
 - **使用说明和案例**内置流程、截图和常见输入示例，无需配置数据根。
 
 MCP 客户端可通过 `tools/list` 获取完整工具和参数定义。主要入口见 [能力清单](docs/capability-map.md)。
@@ -52,7 +56,9 @@ node scripts/prepare-group.mjs --root ./data --group demo --host ./trace.ftrace
 
 ## 可选外部接入
 
-`PAE_MCP_WEB_URL` 仅用于与已有 PAE 网页配对、同步上下文或定位。默认空值时，MCP 工作台和本地分析直接使用本服务的数据与内置资源。社区查询可使用数据组快照或 `PAE_MCP_COMMUNITY_SNAPSHOT`，也可配置 `PAE_MCP_COMMUNITY_URL`。
+`PAE_MCP_WEB_URL` 仅用于与已有 PAE 网页配对、同步上下文或定位。默认空值时，MCP 工作台和本地分析直接使用本服务的数据与内置资源。
+
+社区日报默认直接读取公开上游，依次尝试 GitHub Raw、Fastly jsDelivr 和 Gcore jsDelivr。服务在内存中缓存 10 分钟，`refresh_community_daily` 最快每 30 秒重新读取一次；上游失败时继续使用最近一次成功数据。需要镜像时可单独设置 `PAE_MCP_COMMUNITY_STATE_URL`，不会复用网页或平台后端的地址配置。
 
 ## 测试
 
