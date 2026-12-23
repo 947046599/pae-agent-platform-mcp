@@ -2,7 +2,7 @@
   "name": "pae-mcp",
   "version": "1.0.0",
   "private": true,
-  "description": "单机版 MCP：部署在用户本机的 PAE 分析工作台和 Streamable HTTP MCP 服务",
+  "description": "联机版 MCP：云端部署、服务多用户的 PAE 分析工作台和 Streamable HTTP MCP 服务",
   "type": "module",
   "bin": {
     "pae-mcp-http": "bin/pae-mcp-http.js"
