@@ -5,7 +5,7 @@ import path from "node:path";
 const GROUP_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 const FLAGS = new Set([
   "root", "group", "name", "description", "force", "profiling", "service-log",
-  "log-p", "log-d", "plot", "stats", "host", "community", "memory",
+  "log-p", "log-d", "plot", "stats", "host", "memory",
 ]);
 
 function fail(message) {
@@ -84,9 +84,6 @@ async function buildManifest(groupDir, options) {
   }
   if (options.host) {
     manifest.host = (await copyInto(groupDir, options.host, `host/${path.basename(options.host)}`)).section;
-  }
-  if (options.community) {
-    manifest.community = (await copyInto(groupDir, options.community, `community/${path.basename(options.community)}`)).section;
   }
   if (options.memory) {
     let raw;

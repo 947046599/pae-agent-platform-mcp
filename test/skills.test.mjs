@@ -3,7 +3,6 @@ import { fixtureOptions } from "./fixture-options.mjs";
 import assert from "node:assert/strict";
 import { connectServer, callTool } from "./helpers.mjs";
 import {
-  addCommunityGroup,
   addHostGroup,
   addProfilingZip,
   addSchedulerGroup,
@@ -83,7 +82,6 @@ test("skill_detect 按已挂载数据识别可用域与工具", fixtureOptions.p
   await addProfilingZip(root, "profiling");
   await addSchedulerGroup(root, "scheduler", { mode: "colocated" });
   await addHostGroupFor(root, "host");
-  await addCommunityGroup(root, "community");
   await writeManifest(root, "empty", { name: "空组" });
   const { client, transport } = await connectServer({ env: { PAE_MCP_DATA_ROOT: root } });
   try {
@@ -107,11 +105,11 @@ test("skill_detect 按已挂载数据识别可用域与工具", fixtureOptions.p
     assert.equal(host.data.ready, true);
     assert.ok(host.data.availableTools.includes("get_host_context"));
 
-    const community = await callTool(client, "skill_detect", { skill_id: "community-daily", group: "community" });
-    assert.equal(community.data.mounted.community, true);
-    assert.equal(community.data.mounted.communitySource, "snapshot");
+    const community = await callTool(client, "skill_detect", { skill_id: "community-daily", group: "empty" });
+    assert.deepEqual(community.data.domains, []);
     assert.equal(community.data.ready, true);
     assert.ok(community.data.availableTools.includes("search_community_prs"));
+    assert.ok(community.data.availableTools.includes("refresh_community_daily"));
 
     const memory = await callTool(client, "skill_detect", { skill_id: "kv-calculator", group: "profiling" });
     assert.equal(memory.data.ready, true);

@@ -11,9 +11,9 @@ function argValue(name) {
 }
 
 export function communityConfig() {
-  const url = String(process.env.PAE_MCP_COMMUNITY_URL || "").trim() || argValue("community-url");
-  const snapshot = String(process.env.PAE_MCP_COMMUNITY_SNAPSHOT || "").trim() || argValue("community-snapshot");
-  return { url, snapshot };
+  const stateUrl = String(process.env.PAE_MCP_COMMUNITY_STATE_URL || "").trim()
+    || argValue("community-state-url");
+  return { stateUrl };
 }
 
 function validateHttpUrl(value, envName) {
@@ -95,8 +95,8 @@ export function validateHttpConfig(config) {
 }
 
 export function validateStartupConfig() {
-  const { url } = communityConfig();
-  if (url) validateHttpUrl(url, "PAE_MCP_COMMUNITY_URL");
+  const { stateUrl } = communityConfig();
+  if (stateUrl) validateHttpUrl(stateUrl, "PAE_MCP_COMMUNITY_STATE_URL");
   const web = webLinkConfig();
   if (web.url) validateHttpUrl(web.url, "PAE_MCP_WEB_URL");
 }

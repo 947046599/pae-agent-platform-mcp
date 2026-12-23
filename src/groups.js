@@ -117,7 +117,6 @@ export async function listGroups(includeArchived = false) {
         hasProfiling: Boolean(loaded.manifest.profiling),
         hasServiceLog: Boolean(loaded.manifest.serviceLog),
         hasHost: Boolean(loaded.manifest.host),
-        hasCommunity: Boolean(loaded.manifest.community),
       });
     } catch {
       // 清单损坏的组不列出，具体错误在按名访问时返回

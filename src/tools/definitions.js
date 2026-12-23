@@ -40,14 +40,14 @@ register({
     action: { type: "string", enum: ["create", "select", "rename", "archive", "restore", "mount", "unmount"] },
     group: GROUP,
     name: { type: "string", minLength: 1, maxLength: 80 },
-    slot: { type: "string", enum: ["profiling", "log", "logP", "logD", "plot", "stats", "host", "community"] },
+    slot: { type: "string", enum: ["profiling", "log", "logP", "logD", "plot", "stats", "host"] },
     path: { type: "string", minLength: 1, maxLength: 1024 },
   }, ["action", "group"]),
 });
 
 register({
   name: "list_data_groups",
-  description: "列出本地数据根下可用的具名数据组及各自已挂载的 Profiling / 服务日志 / Host / 社区快照。所有数据工具都可用 group 参数选择数据组。",
+  description: "列出本地数据根下可用的具名数据组及各自已挂载的 Profiling / 服务日志 / Host。数据组分析工具可用 group 参数选择数据组。",
   inputSchema: object({}),
 });
 
@@ -255,15 +255,20 @@ register({
 
 register({
   name: "search_community_prs",
-  description: "按模型或特性读取 vLLM-Ascend 社区日报最近的 PR。可传 model、feature、category（bugfix/feature/performance/other，也接受中文 修复/功能/性能/其他）、days（1-30）、limit（1-20）。平台服务地址只能在启动时通过 PAE_MCP_COMMUNITY_URL 配置；未配置或不可达时读取本地同格式快照（显式 group 优先该组快照，否则读取启动级 PAE_MCP_COMMUNITY_SNAPSHOT），并明确来源与缺失原因。不传 group 时无需配置本地数据根；若默认组可用仍优先该组快照作离线候补，否则独立查询平台或启动级快照。",
+  description: "按模型或特性读取 vLLM-Ascend 社区日报最近的 PR。MCP 直接读取社区日报公开上游，不依赖数据组、本地文件、网页或平台后端；自动缓存 10 分钟，上游失败时回退最近一次成功数据。可传 model、feature、category（bugfix/feature/performance/other，也接受中文 修复/功能/性能/其他）、days（1-30）、limit（1-20）。",
   inputSchema: object({
-    group: { ...GROUP, description: "可选数据组名称；传入时校验该组并优先用组内快照作离线候补。不传时独立查询平台或启动级快照" },
     model: { type: "string", minLength: 1, maxLength: 128 },
     feature: { type: "string", minLength: 1, maxLength: 128 },
     category: { type: "string", minLength: 1, maxLength: 32 },
     days: { type: "integer", minimum: 1, maximum: 30 },
     limit: { type: "integer", minimum: 1, maximum: 20 },
   }),
+});
+
+register({
+  name: "refresh_community_daily",
+  description: "立即尝试重新读取社区日报公开上游，并返回数据生成时间、模型数量和缓存状态。与缓存查询共用更新策略：30 秒内重复刷新复用缓存，正常查询自动缓存 10 分钟；上游失败时继续返回最近一次成功数据。不依赖数据组、网页或平台后端。",
+  inputSchema: object({}),
 });
 
 register({

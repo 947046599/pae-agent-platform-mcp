@@ -57,7 +57,7 @@ const host = {
 
 const model = { params: labels("model model_id version section module operator") };
 const guide = { params: labels("section heading") };
-const home = { mounts: labels("profiling host community log logP logD plot stats"), name: label };
+const home = { mounts: labels("profiling host log logP logD plot stats"), name: label };
 
 export const workbenchPages = Object.freeze({
   workbench: "工作台",

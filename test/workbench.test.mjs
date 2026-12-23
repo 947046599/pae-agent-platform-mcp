@@ -150,7 +150,7 @@ test("工作台补交拒绝覆盖已挂载文件和切换日志模式，缺少�
   assert.deepEqual((await decode.json()).groups[0].mounts, { logP: firstLog, logD: "decode.log" });
 });
 
-test("工作台按网页版顺序展示五项分析，独立分析可直接打开", async () => {
+test("工作台按网页版顺序展示六项分析，独立分析可直接打开", async () => {
   const html = await readFile(new URL("../runtime/workbench/index.html", import.meta.url), "utf8");
   const { runInNewContext } = await import("node:vm");
   const buttons = [], opened = [];
@@ -167,7 +167,7 @@ test("工作台按网页版顺序展示五项分析，独立分析可直接打�
   });
   const tile = title => buttons.find(button => button.title === title);
   render({group:"demo",mounts:{}});
-  assert.deepEqual(buttons.map(button => button.title), ["AI负载分析", "显存计算", "调度仿真", "Host分析", "模型结构分析"]);
+  assert.deepEqual(buttons.map(button => button.title), ["AI负载分析", "显存计算", "调度仿真", "Host分析", "模型结构分析", "社区日报"]);
   assert.equal(tile("AI负载分析").disabled,false);
   assert.equal(tile("Host分析").disabled,false);
   await tile("显存计算").click();

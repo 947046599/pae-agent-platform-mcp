@@ -5,7 +5,7 @@ import { dataRoot, defaultGroupName, listGroups, loadGroup, resolveGroupPath, sa
 import { ToolError } from "../errors.js";
 
 const serviceSlots = ["log", "logP", "logD", "plot", "stats"];
-export const slots = ["profiling", "host", "community", ...serviceSlots];
+export const slots = ["profiling", "host", ...serviceSlots];
 const invalid = message => new ToolError("invalid_argument", message);
 
 function mountNames(manifest) {

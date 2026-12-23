@@ -63,10 +63,10 @@
     {
       "id": "community-daily",
       "name": "社区日报最近 PR",
-      "description": "按模型或特性读取社区日报最近的 PR。用户问某模型或特性最近合入了什么时使用。分析性能且 Profiling 已认出模型时，用该模型 id 再查一次，作为社区背景。PR 编号、标题和链接只能来自 search_community_prs，不要编造。",
+      "description": "按模型或特性读取社区日报最近的 PR。数据由 MCP 直接读取公开上游并缓存，不依赖数据组或网页。用户问某模型或特性最近合入了什么时使用；需要立即检查更新时调用 refresh_community_daily。分析性能且 Profiling 已认出模型时，用该模型 id 再查一次，作为社区背景。PR 编号、标题和链接只能来自工具结果，不要编造。",
       "handler": "local",
       "status": "ready",
-      "tools": ["search_community_prs"],
+      "tools": ["search_community_prs", "refresh_community_daily"],
       "hint": "#community-daily"
     },
     {

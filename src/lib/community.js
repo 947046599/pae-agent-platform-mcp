@@ -1,14 +1,19 @@
-import fsp from "node:fs/promises";
 import fs from "node:fs";
 import path from "node:path";
 import { ToolError } from "../errors.js";
 import { communityConfig } from "../config.js";
 import { RUNTIME_ROOT } from "./runtime.js";
-import { resolveGroupPath, safeReadGroupFile } from "../groups.js";
 
 const FEATURES_PATH = path.join(RUNTIME_ROOT, "community-daily", "features.js");
-const MAX_SNAPSHOT_BYTES = 64 * 1024 * 1024;
-const MAX_PLATFORM_BYTES = 4 * 1024 * 1024;
+const DEFAULT_STATE_URLS = [
+  "https://raw.githubusercontent.com/hucheng-star/vllm-ascend-monitor/main/data/state.json",
+  "https://fastly.jsdelivr.net/gh/hucheng-star/vllm-ascend-monitor@main/data/state.json",
+  "https://gcore.jsdelivr.net/gh/hucheng-star/vllm-ascend-monitor@main/data/state.json",
+];
+const DEFAULT_TTL_MS = 10 * 60 * 1000;
+const DEFAULT_MIN_REFRESH_MS = 30 * 1000;
+const DEFAULT_TIMEOUT_MS = 20 * 1000;
+const DEFAULT_MAX_BYTES = 4 * 1024 * 1024;
 const CATEGORY_NAME = {
   bugfix: "修复",
   feature: "功能",
@@ -139,6 +144,10 @@ function collectRows(state) {
             day,
             merged: merged(item),
             labels: labelsOf(item),
+            author: String(item.author || ""),
+            state: String(item.state || item.progressAction || ""),
+            excerpt: String(item.excerpt || ""),
+            excerptZh: String(item.excerptZh || ""),
             models: [],
             families: [],
             groups: new Set(),
@@ -230,7 +239,12 @@ function publicPr(row, catalog) {
     categoryName: CATEGORY_NAME[category],
     features: hitFeatures(row, catalog),
     models: row.models.slice(),
+    modelIds: Array.from(row.groups || []).filter((id) => id !== "platform"),
     families: row.families.slice(),
+    ...(row.author ? { author: row.author } : {}),
+    ...(row.state ? { state: row.state } : {}),
+    ...(row.excerpt ? { excerpt: row.excerpt } : {}),
+    ...(row.excerptZh ? { excerptZh: row.excerptZh } : {}),
   };
 }
 
@@ -314,95 +328,33 @@ export function queryPrs(state, options = {}, featuresOverride) {
   return { status: 200, body };
 }
 
-function parseSnapshot(raw) {
+function configuredStateUrls() {
+  const custom = communityConfig().stateUrl;
+  return Array.from(new Set([custom, ...DEFAULT_STATE_URLS].filter(Boolean)));
+}
+
+function parseState(text) {
   let data;
   try {
-    data = JSON.parse(raw);
+    data = JSON.parse(text);
   } catch {
-    throw new ToolError("invalid_snapshot", "社区日报快照不是合法 JSON");
+    throw new ToolError("community_unreachable", "社区日报上游响应不是合法 JSON");
   }
   if (!data || typeof data !== "object" || Array.isArray(data)) {
-    throw new ToolError("invalid_snapshot", "社区日报快照格式不正确");
+    throw new ToolError("community_unreachable", "社区日报上游响应格式不正确");
   }
   return data;
 }
 
-async function readGroupSnapshot(loaded, section) {
-  if (typeof section === "string") {
-    const file = await resolveGroupPath(loaded, section);
-    const info = await safeReadGroupFile(loaded, file, MAX_SNAPSHOT_BYTES, "社区日报快照");
-    return parseSnapshot(info.buffer.toString("utf8"));
-  }
-  if (section && typeof section === "object" && typeof section.path === "string") {
-    const file = await resolveGroupPath(loaded, section.path);
-    const info = await safeReadGroupFile(loaded, file, MAX_SNAPSHOT_BYTES, "社区日报快照");
-    return parseSnapshot(info.buffer.toString("utf8"));
-  }
-  throw new ToolError("invalid_manifest", "community 配置必须是路径字符串或 {path,name}");
-}
-
-async function readStartupSnapshot(snapshotPath) {
-  const abs = path.resolve(snapshotPath);
-  let stat;
-  try {
-    stat = await fsp.stat(abs);
-  } catch {
-    throw new ToolError("missing_data", "配置的社区日报快照文件不存在");
-  }
-  if (!stat.isFile()) throw new ToolError("missing_data", "配置的社区日报快照不是文件");
-  if (stat.size > MAX_SNAPSHOT_BYTES) throw new ToolError("input_too_large", "社区日报快照超过大小上限");
-  return parseSnapshot(await fsp.readFile(abs, "utf8"));
-}
-
-async function queryPlatform(url, options) {
-  let base;
-  try {
-    base = new URL(url);
-  } catch {
-    throw new ToolError("invalid_config", "社区服务地址不是合法 URL");
-  }
-  if (base.protocol !== "http:" && base.protocol !== "https:") {
-    throw new ToolError("invalid_config", "社区服务地址只支持 http/https");
-  }
-  const endpoint = new URL("/api/v1/community-daily/prs", base);
-  for (const key of ["model", "feature", "category", "days", "limit"]) {
-    if (options[key] !== undefined && options[key] !== null && options[key] !== "") {
-      endpoint.searchParams.set(key, String(options[key]));
-    }
-  }
-  let response;
-  try {
-    response = await fetch(endpoint, {
-      method: "GET",
-      redirect: "error",
-      signal: AbortSignal.timeout(8000),
-    });
-  } catch {
-    throw new ToolError("community_unreachable", "社区服务不可达（连接失败或超时）");
-  }
-  if (!response.ok) {
-    throw new ToolError("community_unreachable", `社区服务返回 HTTP ${response.status}`);
-  }
-  const data = await readLimitedJson(response, MAX_PLATFORM_BYTES);
-  if (!data || typeof data !== "object" || Array.isArray(data)) {
-    throw new ToolError("community_unreachable", "社区服务响应格式不正确");
-  }
-  return data;
-}
-
-async function readLimitedJson(response, limit) {
+async function readLimitedText(response, limit) {
   const declared = Number(response.headers.get("content-length"));
   if (Number.isFinite(declared) && declared > limit) {
     if (response.body) {
-      try {
-        await response.body.cancel();
-      } catch {
-        // 连接已关闭时取消失败无需处理
-      }
+      await response.body.cancel().catch(() => {});
     }
-    throw new ToolError("community_unreachable", `社区服务响应超过大小上限（${limit} 字节）`);
+    throw new ToolError("community_unreachable", "社区日报上游响应超过大小上限");
   }
-  if (!response.body) throw new ToolError("community_unreachable", "社区服务响应为空");
+  if (!response.body) throw new ToolError("community_unreachable", "社区日报上游响应为空");
   const reader = response.body.getReader();
   const chunks = [];
   let total = 0;
@@ -413,68 +365,247 @@ async function readLimitedJson(response, limit) {
       total += value.byteLength;
       if (total > limit) {
         await reader.cancel().catch(() => {});
-        throw new ToolError("community_unreachable", `社区服务响应超过大小上限（${limit} 字节）`);
+        throw new ToolError("community_unreachable", "社区日报上游响应超过大小上限");
       }
       chunks.push(Buffer.from(value));
     }
   } catch (error) {
     if (error instanceof ToolError) throw error;
-    throw new ToolError("community_unreachable", "读取社区服务响应失败或超时");
+    throw new ToolError("community_unreachable", "读取社区日报上游响应失败或超时");
   } finally {
     reader.releaseLock();
   }
+  return Buffer.concat(chunks).toString("utf8");
+}
+
+async function fetchState(url, { fetchImpl, timeoutMs, maxBytes }) {
+  let response;
   try {
-    return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+    response = await fetchImpl(url, {
+      method: "GET",
+      redirect: "follow",
+      headers: { "user-agent": "pae-mcp-community-daily", accept: "application/json" },
+      signal: AbortSignal.timeout(timeoutMs),
+    });
   } catch {
-    throw new ToolError("community_unreachable", "社区服务响应不是合法 JSON");
+    throw new ToolError("community_unreachable", "社区日报上游暂时无法读取");
   }
+  if (!response.ok) {
+    await response.body?.cancel().catch(() => {});
+    throw new ToolError("community_unreachable", `社区日报上游返回 HTTP ${response.status}`);
+  }
+  return parseState(await readLimitedText(response, maxBytes));
 }
 
-async function tryGroupSnapshot(loaded) {
-  if (!loaded) return null;
-  const section = loaded.manifest.community;
-  if (!section) return null;
-  return readGroupSnapshot(loaded, section);
-}
+export function createCommunityDailyStore(options = {}) {
+  const urls = Array.from(options.urls || configuredStateUrls());
+  const now = options.now || Date.now;
+  const fetchImpl = options.fetchImpl || fetch;
+  const ttlMs = options.ttlMs ?? DEFAULT_TTL_MS;
+  const minRefreshMs = options.minRefreshMs ?? DEFAULT_MIN_REFRESH_MS;
+  const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const maxBytes = options.maxBytes ?? DEFAULT_MAX_BYTES;
+  let cache = null;
+  let inFlight = null;
 
-export async function searchCommunityPrs(loaded, options) {
-  const cfg = communityConfig();
-  const groupName = loaded ? loaded.group : null;
-  const wants = {
-    model: options.model || undefined,
-    feature: options.feature || undefined,
-    category: options.category || undefined,
-    days: options.days,
-    limit: options.limit,
-  };
-  let platformError = null;
-  if (cfg.url) {
-    try {
-      const body = await queryPlatform(cfg.url, wants);
-      return { ok: true, ...(groupName ? { group: groupName } : {}), source: "platform", ...body };
-    } catch (error) {
-      if (!(error instanceof ToolError) || error.code !== "community_unreachable") throw error;
-      platformError = error;
-    }
-  }
-  const groupState = await tryGroupSnapshot(loaded);
-  const state = groupState || (cfg.snapshot ? await readStartupSnapshot(cfg.snapshot) : null);
-  if (state) {
-    const result = queryPrs(state, options);
-    if (result.status !== 200) {
-      throw new ToolError("invalid_argument", result.body.error || "社区查询参数不合法");
-    }
-    const out = {
-      ok: true,
-      ...(groupName ? { group: groupName } : {}),
-      source: platformError ? "snapshot_fallback" : (groupState ? "group_snapshot" : "startup_snapshot"),
-      ...result.body,
+  function metadata(hit, extra = {}) {
+    const ageMs = cache ? Math.max(0, now() - cache.at) : 0;
+    return {
+      source: "community_daily",
+      hit,
+      stale: false,
+      limited: false,
+      fetchedAt: cache ? new Date(cache.at).toISOString() : null,
+      ageSeconds: Math.floor(ageMs / 1000),
+      ...extra,
     };
-    if (platformError) out.platformError = platformError.message;
-    return out;
   }
-  if (platformError) throw platformError;
-  throw new ToolError("missing_data", cfg.url
-    ? "社区服务不可达，且没有配置本地同格式快照"
-    : "未配置社区日报服务地址或本地同格式快照（community 清单 / PAE_MCP_COMMUNITY_SNAPSHOT / PAE_MCP_COMMUNITY_URL）");
+
+  async function fetchAndStore() {
+    if (inFlight) return inFlight;
+    inFlight = (async () => {
+      let lastError = null;
+      for (const [index, url] of urls.entries()) {
+        try {
+          const state = await fetchState(url, { fetchImpl, timeoutMs, maxBytes });
+          cache = { state, at: now(), mirror: index + 1 };
+          return { state, metadata: metadata(false, { mirror: index + 1 }) };
+        } catch (error) {
+          if (!(error instanceof ToolError) || error.code !== "community_unreachable") throw error;
+          lastError = error;
+        }
+      }
+      throw lastError || new ToolError("community_unreachable", "未配置社区日报上游地址");
+    })();
+    try {
+      return await inFlight;
+    } finally {
+      inFlight = null;
+    }
+  }
+
+  async function load({ refresh = false } = {}) {
+    const age = cache ? now() - cache.at : Number.POSITIVE_INFINITY;
+    if (cache && age < (refresh ? minRefreshMs : ttlMs)) {
+      return {
+        state: cache.state,
+        metadata: metadata(true, {
+          limited: refresh && age < minRefreshMs,
+          mirror: cache.mirror,
+        }),
+      };
+    }
+    try {
+      return await fetchAndStore();
+    } catch (error) {
+      if (!cache) throw error;
+      return {
+        state: cache.state,
+        metadata: metadata(true, {
+          stale: true,
+          mirror: cache.mirror,
+          warning: "社区日报上游暂时不可用，已返回最近一次成功读取的数据",
+        }),
+      };
+    }
+  }
+
+  return { load };
+}
+
+const communityDailyStore = createCommunityDailyStore();
+
+function publicCache(metadata) {
+  return {
+    hit: metadata.hit,
+    stale: metadata.stale,
+    limited: metadata.limited,
+    fetchedAt: metadata.fetchedAt,
+    ageSeconds: metadata.ageSeconds,
+  };
+}
+
+export async function searchCommunityPrs(options) {
+  const { state, metadata } = await communityDailyStore.load();
+  const result = queryPrs(state, options);
+  if (result.status !== 200) {
+    throw new ToolError("invalid_argument", result.body.error || "社区查询参数不合法");
+  }
+  return {
+    ok: true,
+    source: metadata.source,
+    ...result.body,
+    cache: publicCache(metadata),
+    ...(metadata.warning ? { warning: metadata.warning } : {}),
+  };
+}
+
+export async function refreshCommunityDaily() {
+  const { state, metadata } = await communityDailyStore.load({ refresh: true });
+  const history = state.history && typeof state.history === "object" ? state.history : {};
+  const groups = Array.isArray(history.groups) ? history.groups : [];
+  return {
+    ok: true,
+    source: metadata.source,
+    generatedAt: state.generatedAt || null,
+    day: todayOf(state) || null,
+    groups: groups.filter((group) => group && String(group.id || "") !== "platform").length,
+    cache: publicCache(metadata),
+    ...(metadata.warning ? { warning: metadata.warning } : {}),
+  };
+}
+
+function flattenToday(state, day) {
+  const history = state.history && typeof state.history === "object" ? state.history : {};
+  const groups = Array.isArray(history.groups) ? history.groups : [];
+  const items = [];
+  for (const group of groups) {
+    if (!group || typeof group !== "object") continue;
+    for (const bucket of Array.isArray(group.days) ? group.days : []) {
+      if (!bucket || String(bucket.day || "") !== day) continue;
+      for (const item of Array.isArray(bucket.items) ? bucket.items : []) {
+        if (!item || typeof item !== "object" || !Number.isInteger(Number(item.number))) continue;
+        items.push({
+          kind: String(item.kind || "pr"),
+          number: Number(item.number),
+          title: String(item.title || ""),
+          titleZh: String(item.titleZh || ""),
+          url: String(item.url || ""),
+          author: String(item.author || ""),
+          state: String(item.state || item.progressAction || ""),
+          merged: merged(item),
+          group: String(group.name || group.id || ""),
+          family: String(group.family || ""),
+        });
+      }
+    }
+  }
+  const seen = new Set();
+  return items.filter((item) => {
+    const key = `${item.kind}:${item.number}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  }).sort((a, b) => b.number - a.number);
+}
+
+function communityStats(state, models, prs, issues, todayUpdates) {
+  const source = state.stats && typeof state.stats === "object" ? state.stats : {};
+  const activity = state.community?.activity || {};
+  return {
+    models: models.length,
+    versions: Number.isFinite(Number(source.versionCount)) ? Number(source.versionCount) : null,
+    recentPrs: prs.length,
+    recentIssues: issues.length,
+    mergedPrs: prs.filter((item) => item.merged).length,
+    todayUpdates: todayUpdates.length,
+    prMergedWeek: Number.isFinite(Number(activity.prMerged?.week)) ? Number(activity.prMerged.week) : null,
+    prMergedMonth: Number.isFinite(Number(activity.prMerged?.month)) ? Number(activity.prMerged.month) : null,
+    issuesWeek: Number.isFinite(Number(activity.issuesOpened?.week)) ? Number(activity.issuesOpened.week) : null,
+    issuesMonth: Number.isFinite(Number(activity.issuesOpened?.month)) ? Number(activity.issuesOpened.month) : null,
+  };
+}
+
+function communityPeople(state) {
+  const people = state.community?.people || {};
+  return {
+    activeWeek: Number.isFinite(Number(people.activeWeek)) ? Number(people.activeWeek) : null,
+    committers: (Array.isArray(people.committers) ? people.committers : [])
+      .filter((item) => item && typeof item.login === "string")
+      .slice(0, 8)
+      .map((item) => ({ login: item.login, merged: Number(item.merged) || 0 })),
+  };
+}
+
+export async function getCommunityDailyDashboard(options = {}) {
+  const store = options.store || communityDailyStore;
+  const { state, metadata } = await store.load({ refresh: options.refresh === true });
+  const day = todayOf(state);
+  const start = day ? dayShift(day, -29) : "";
+  const catalog = loadFeatures();
+  const rows = collectRows(state);
+  const recentRows = rows
+    .filter((row) => !start || !day || (row.day >= start && row.day <= day))
+    .sort((a, b) => (b.day > a.day ? 1 : b.day < a.day ? -1 : b.number - a.number));
+  const prs = recentRows.slice(0, 300).map((row) => publicPr(row, catalog));
+  const todayUpdates = flattenToday(state, day);
+  const groups = matchableGroups(state);
+  const models = groups.map((group) => ({
+    ...publicGroup(group),
+    recentPrs: recentRows.filter((row) => row.groups.has(String(group.id || ""))).length,
+  })).sort((a, b) => a.name.localeCompare(b.name, "zh-CN"));
+  const issues = todayUpdates.filter((item) => item.kind !== "pr");
+  return {
+    ok: true,
+    source: metadata.source,
+    generatedAt: state.generatedAt || null,
+    day: day || null,
+    cache: publicCache(metadata),
+    stats: communityStats(state, models, prs, issues, todayUpdates),
+    people: communityPeople(state),
+    models,
+    prs,
+    todayUpdates,
+    ...(metadata.warning ? { warning: metadata.warning } : {}),
+  };
 }

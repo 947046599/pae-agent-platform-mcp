@@ -20,7 +20,7 @@
   <a href="#scheduler">做调度仿真</a>
   <a href="#host">看 Host</a>
   <a href="#model-structure">模型结构分析</a>
-  <a href="#daily">社区快照</a>
+  <a href="#daily">社区日报</a>
   <a href="#assistant">在 MCP 客户端提问</a>
   <a href="#scenarios">可以怎么问</a>
 </nav>
@@ -300,9 +300,9 @@
   </section>
 
   <section id="daily">
-    <h2>社区快照</h2>
+    <h2>社区日报</h2>
     <h3 class="subhead">使用说明</h3>
-    <p>在工作台同组添加「社区快照」JSON 后，可在 MCP 客户端用 <code>search_community_prs</code> 按模型、特性和时间窗查询近期 PR。下方配图是网页版快照展示示例。</p>
+    <p>社区日报不占用数据组。在 MCP 客户端用 <code>search_community_prs</code> 按模型、特性和时间窗查询近期 PR；MCP 直接读取公开上游并自动缓存，上游失败时回退最近一次成功数据。需要立即检查更新时调用 <code>refresh_community_daily</code>。下方配图是网页版社区日报的信息布局示例。</p>
     <ol class="flow">
       <li class="step">
         <div class="shot"><img src="img/daily-1.png" alt="模型总览：模型家族和早报"></div>
@@ -326,7 +326,7 @@
         <p>准备开图模式、KV 卸载、专家并行或投机解码之前，先看这个特性在 vLLM-Ascend 里怎么工作、自己的模型是否支持、最近有没有相关 Issue。版本评估时，也可以先看近期合入了什么。</p>
       </div>
       <div class="case-row">
-        <h4>网页版快照示例</h4>
+        <h4>网页版信息布局</h4>
         <ul>
           <li>模型总览：各模型对特性的支持标记。</li>
           <li>特性介绍：一句原理、示意图，以及对应文档。</li>
@@ -336,12 +336,12 @@
       </div>
       <div class="case-row">
         <h4>好处</h4>
-        <p>以挂载的快照为时间基准，可用本地 Profiling 或显存结果对照社区背景。</p>
+        <p>MCP 自动维护最新数据，不需要上传文件或启动网页服务，可直接把社区进展与本组 Profiling 或显存结果对照。</p>
       </div>
       <div class="case-row">
         <h4>和助手一起用</h4>
         <div>
-          <p>合入条数、Issue 数量和支持标记以页面快照为准，助手不编这些数字。可以让助手说明模型总览和特性介绍分别看什么，再对照当前组的显存结果。本地 GiB 仍由显存计算给出。</p>
+          <p>PR 编号、标题、链接和分类以工具返回为准，助手不编造。Issue 数量和支持标记不在本轮 PR 查询结果内。社区背景可以与本组 Profiling 或显存结果对照，本地 GiB 仍由显存计算给出。</p>
           <div class="shot talk"><img src="img/agent-daily.png" alt="助手说明模型总览和特性介绍分别看什么，以及怎么和显存计算配合"></div>
         </div>
       </div>

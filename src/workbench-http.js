@@ -17,6 +17,7 @@ import { renderWorkbenchWorkload } from "./tools/workload-analyzer.js";
 import { renderWorkbenchHost } from "./tools/host-analyzer.js";
 import { renderUsageGuide } from "./tools/usage-guide.js";
 import { loadModelStructurePage, renderModelStructure, resolveModelStructure } from "./lib/model-structure.js";
+import { getCommunityDailyDashboard } from "./lib/community.js";
 
 const views = new Set(["get_overview", "get_host_context", "get_memory_context", "get_scheduler_context",
   "get_servicelog_context", "get_memory_calculator", "manage_workbench", "get_model_structure", "simulate_scheduler",
@@ -120,6 +121,12 @@ export async function workbenchRequest(req, res, url, { config, authorized, send
   if (!authorized) return sendJson(res, 401, { ok: false, message: "请在本页输入 MCP 访问令牌" });
   try {
     if (route === "/state" && req.method === "GET") return sendJson(res, 200, (await callTool("get_workbench", {})).result);
+    if (route === "/community" && req.method === "GET") {
+      return sendJson(res, 200, await getCommunityDailyDashboard());
+    }
+    if (route === "/community/refresh" && req.method === "POST") {
+      return sendJson(res, 200, await getCommunityDailyDashboard({ refresh: true }));
+    }
     if (route === "/scheduler-tuning" && req.method === "GET") {
       const group = url.searchParams.get("group");
       if (!group) throw invalid("请选择要读取调优参数的数据组");

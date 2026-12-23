@@ -11,7 +11,7 @@
 | Host 分析 | `get_host_analyzer`、`get_host_context` | ftrace、perf script、Chrome Trace、CSV 或 XLSX |
 | 模型结构分析 | `get_model_structure` | 模型和版本 |
 | 服务化日志 | `get_servicelog_context` | 混部日志，或 P 和 D 两份日志 |
-| 社区日报 | `search_community_prs` | 数据组或服务级快照，可选日报服务地址 |
+| 社区日报 | `search_community_prs`、`refresh_community_daily` | 无；直接读取公开上游并自动缓存 |
 | 使用说明和案例 | `get_usage_guide` | 内置页面及图片 |
 | 技能 | `list_skills`、`activate_skill`、`read_skill_file`、`skill_detect` | 内置技能目录，可选当前数据组 |
 

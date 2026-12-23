@@ -33,7 +33,7 @@ test("数据组清单符号链接指向组外时拒绝读取且不泄漏路径",
   }
   const { client, transport } = await connectServer({ env: { PAE_MCP_DATA_ROOT: root } });
   try {
-    const result = await callTool(client, "search_community_prs", { group: "escapelink", model: "GLM5.2" });
+    const result = await callTool(client, "get_host_context", { group: "escapelink" });
     assert.equal(result.result.isError, true, result.text);
     assert.equal(result.data.error.code, "path_outside_root");
     assertNoAbsolutePath(result.data, "清单越界错误");

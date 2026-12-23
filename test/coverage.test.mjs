@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { connectServer, callTool } from "./helpers.mjs";
 import {
-  COMMUNITY_STATE, HOST_FIXTURE_DIR, MCP_ROOT, PROFILING_ZIP, SCHEDULER_FIXTURE_DIR,
+  HOST_FIXTURE_DIR, MCP_ROOT, PROFILING_ZIP, SCHEDULER_FIXTURE_DIR,
   makeTempRoot, removeTempRoot,
 } from "./fixtures.mjs";
 
@@ -20,7 +20,7 @@ const ORIGINAL_AGENT_TOOLS = [
   "list_cards", "get_comm", "compare_cards", "compare_card_chunks", "get_op_instances",
   "align_op", "get_host_apis", "search_host_apis", "compare_host_apis",
   "get_memory_context", "estimate_memory", "get_servicelog_context", "get_scheduler_context",
-  "simulate_scheduler", "get_host_context", "search_community_prs",
+  "simulate_scheduler", "get_host_context", "search_community_prs", "refresh_community_daily",
   "list_skills", "activate_skill", "read_skill_file", "skill_detect",
 ];
 
@@ -57,9 +57,7 @@ test("prepare-group 脚本从本机原始文件建立数据组，工具即可读
   const root = await makeTempRoot();
   const sourceDir = await makeTempRoot();
   try {
-    const communityPath = path.join(sourceDir, "snapshot.json");
     const memoryPath = path.join(sourceDir, "memory.json");
-    await fsp.writeFile(communityPath, JSON.stringify(COMMUNITY_STATE), "utf8");
     await fsp.writeFile(memoryPath, JSON.stringify({ model: "Qwen3-32B" }), "utf8");
     await execFileAsync(process.execPath, [
       PREPARE_SCRIPT,
@@ -70,7 +68,6 @@ test("prepare-group 脚本从本机原始文件建立数据组，工具即可读
       "--plot", path.join(SCHEDULER_FIXTURE_DIR, "gsm8kdataset_plot.html"),
       "--stats", path.join(SCHEDULER_FIXTURE_DIR, "aisbench.log"),
       "--host", path.join(HOST_FIXTURE_DIR, "sample.ftrace"),
-      "--community", communityPath,
       "--memory", memoryPath,
     ], { cwd: MCP_ROOT });
     const manifest = JSON.parse(await fsp.readFile(path.join(root, "prepared", "pae-group.json"), "utf8"));
@@ -89,9 +86,6 @@ test("prepare-group 脚本从本机原始文件建立数据组，工具即可读
       assert.equal(scheduler.data.params.mnbt, 4096);
       const host = await callTool(client, "get_host_context", {});
       assert.equal(host.result.isError, undefined, host.text);
-      const community = await callTool(client, "search_community_prs", { model: "glm-5.2", days: 30 });
-      assert.equal(community.result.isError, undefined, community.text);
-      assert.ok(community.data.items.length >= 2);
     } finally {
       await transport.close();
     }

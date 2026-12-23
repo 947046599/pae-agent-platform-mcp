@@ -1,5 +1,4 @@
 import { ToolError } from "../errors.js";
-import { communityConfig } from "../config.js";
 import { dataRoot, defaultGroupName, loadGroup } from "../groups.js";
 import {
   activateSkill,
@@ -15,7 +14,6 @@ const DOMAIN_MOUNT_KEY = {
   profiling: "profiling",
   serviceLog: "serviceLog",
   host: "host",
-  community: "community",
 };
 const OFFLINE_CAPABLE = new Set(["kv-calculator", "usage-guide", "web-fetch"]);
 
@@ -72,14 +70,8 @@ function mountedDomains(loaded) {
     profiling: Boolean(manifest.profiling),
     serviceLog: Boolean(manifest.serviceLog),
     host: Boolean(manifest.host),
-    community: Boolean(manifest.community),
     memory: Boolean(manifest.memory),
   };
-  out.communitySource = null;
-  const cfg = communityConfig();
-  if (cfg.url) out.communitySource = "platform";
-  else if (out.community) out.communitySource = "snapshot";
-  else if (cfg.snapshot) out.communitySource = "startup_snapshot";
   return out;
 }
 

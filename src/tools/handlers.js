@@ -17,7 +17,7 @@ import { handleGetWorkloadAnalyzer } from "./workload-analyzer.js";
 import { handleGetUsageGuide } from "./usage-guide.js";
 import { handlerGetHostContext } from "./host.js";
 import { handleGetHostAnalyzer } from "./host-analyzer.js";
-import { handleSearchCommunityPrs } from "./community.js";
+import { handleRefreshCommunityDaily, handleSearchCommunityPrs } from "./community.js";
 import { handleActivateSkill, handleListSkills, handleReadSkillFile, handleSkillDetect } from "./skills.js";
 import {
   handleApplyMemoryParams, handleApplySchedulerParams, handleBindWebGroup, handleGetWebContext,
@@ -57,6 +57,7 @@ export const HANDLERS = {
   get_host_context: handlerGetHostContext,
   get_host_analyzer: handleGetHostAnalyzer,
   search_community_prs: handleSearchCommunityPrs,
+  refresh_community_daily: handleRefreshCommunityDaily,
   list_skills: handleListSkills,
   activate_skill: handleActivateSkill,
   read_skill_file: handleReadSkillFile,

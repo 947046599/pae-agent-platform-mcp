@@ -173,16 +173,6 @@ export const COMMUNITY_STATE = {
   },
 };
 
-export async function addCommunityGroup(root, group = "community", state = COMMUNITY_STATE) {
-  const dir = await writeManifest(root, group, {
-    name: `group-${group}`,
-    community: { path: "community/snapshot.json", name: "合成社区快照" },
-  });
-  await fsp.mkdir(path.join(dir, "community"), { recursive: true });
-  await fsp.writeFile(path.join(dir, "community", "snapshot.json"), JSON.stringify(state), "utf8");
-  return dir;
-}
-
 export function hasAbsolutePath(value) {
   return /[A-Za-z]:\\\\|\/Users\/|\/home\/|C:\\\\|\/tmp\//.test(JSON.stringify(value));
 }

@@ -17,7 +17,7 @@ const SKILL_DOMAINS = {
   "vllm-scheduler": ["serviceLog"],
   "host-analysis": ["host"],
   "usage-guide": [],
-  "community-daily": ["community"],
+  "community-daily": [],
   "web-fetch": [],
 };
 

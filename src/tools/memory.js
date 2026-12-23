@@ -103,7 +103,6 @@ export async function buildMemoryContext(loaded) {
       profiling: Boolean(loaded.manifest.profiling),
       serviceLog: Boolean(loaded.manifest.serviceLog),
       host: Boolean(loaded.manifest.host),
-      community: Boolean(loaded.manifest.community),
     },
     servicelog: {
       ready: servicelog.ready,

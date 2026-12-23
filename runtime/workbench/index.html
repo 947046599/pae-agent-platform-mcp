@@ -42,6 +42,25 @@ dialog.sources{width:min(570px,95vw);padding:20px;max-height:92vh}
 .sources input[type=file]{max-width:100%;padding:16px;background:#f8faff;border:1px dashed #88a7d4}
 .sources input::file-selector-button{margin-right:12px;padding:8px 12px;border:0;border-radius:7px;color:white;background:#185dd7;cursor:pointer}
 .sources #issue{overflow-wrap:anywhere}.sources h2,.sources p{overflow-wrap:anywhere}
+.community{padding:26px 4vw 60px;max-width:1320px;margin:auto}
+.community-head{display:flex;align-items:flex-start;gap:16px;flex-wrap:wrap}.community-head>div:first-child{flex:1;min-width:260px}
+.community-head h1{margin:0 0 6px}.community-head p{margin:0}.community-head button{margin-left:auto}
+.community-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:20px 0}
+.community-stat{padding:14px;border:1px solid var(--bd);border-radius:12px;background:#f8faff}.community-stat b{display:block;font-size:22px;color:var(--heading)}
+.community-stat span{font-size:12px;color:var(--fg3)}
+.community-warning{padding:10px 12px;margin:12px 0;border:1px solid #f0c36a;border-radius:10px;background:#fff9e8;color:#8a5b00}
+.community-toolbar{display:grid;grid-template-columns:minmax(180px,1.6fr) repeat(3,minmax(120px,.7fr));gap:9px;margin:18px 0}
+.community-toolbar input,.community-toolbar select{width:100%}
+.community-layout{display:grid;grid-template-columns:minmax(0,2fr) minmax(260px,.9fr);gap:18px;align-items:start}
+.community-panel{border:1px solid var(--bd);border-radius:14px;background:#fff;overflow:hidden}
+.community-panel h2{margin:0;padding:14px 16px;border-bottom:1px solid var(--bd);font-size:16px}
+.community-list{padding:4px 16px}.community-item{padding:14px 0;border-bottom:1px solid #edf1f6}.community-item:last-child{border-bottom:0}
+.community-item a{color:#174fae;text-decoration:none;font-weight:650}.community-item a:hover{text-decoration:underline}
+.community-meta,.community-tags{display:flex;gap:7px;flex-wrap:wrap;margin-top:7px;font-size:12px;color:var(--fg3)}
+.community-pill{padding:2px 8px;border-radius:999px;background:#edf3ff;color:#2457aa}.community-pill.is-merged{background:#e8f7ef;color:#087962}
+.community-today{padding:5px 16px}.community-today .community-item a{font-size:13px}.community-empty{padding:18px 16px;color:var(--fg3)}
+@media(max-width:840px){.community-toolbar{grid-template-columns:1fr 1fr}.community-layout{grid-template-columns:1fr}}
+@media(max-width:540px){.community-toolbar{grid-template-columns:1fr}}
 </style>
 <header><strong>PAE</strong><b>分析工作台</b><span id="active"></span><button id="guide">使用说明和案例</button><button id="refresh">刷新</button><button id="new" class="primary" disabled>＋ 新建数据组</button></header>
 <main>
@@ -63,8 +82,7 @@ const uploadRules={
  log:logRule,logP:logRule,logD:logRule,
  plot:[".html,.htm",128,"选择 aisbench 导出的 Plotly HTML，例如 gsm8kdataset_plot.html。截图无法解析。"],
  stats:[".log,.md,.txt",16,"选择 aisbench 打屏日志或汇总文本，例如 aisbench.log。请勿上传截图。"],
- host:[".ftrace,.trace,.txt,.log,.perf,.json,.xlsx,.csv,.gz,.zip",512,"选择 cpu_trace_all、ftrace、perf script、Chrome Trace JSON 或已解析的表格。也可选择 GZ 或 ZIP 压缩文件。"],
- community:[".json",64,"选择包含 today、history 等字段的社区日报快照，例如 snapshot.json。"]
+ host:[".ftrace,.trace,.txt,.log,.perf,.json,.xlsx,.csv,.gz,.zip",512,"选择 cpu_trace_all、ftrace、perf script、Chrome Trace JSON 或已解析的表格。也可选择 GZ 或 ZIP 压缩文件。"]
 };
 function validateUpload(slot,files){
  const [extensions,limit,hint]=uploadRules[slot];
@@ -87,9 +105,10 @@ function validateUpload(slot,files){
 <script>/*WORKBENCH_CONTEXT*/</script>
 <script>
 const el=id=>document.getElementById(id);
-const slots={profiling:"Profiling",log:"混部日志",logP:"P 节点日志",logD:"D 节点日志",plot:"请求分布图",stats:"实测结果",host:"Host trace",community:"社区快照"};
+const slots={profiling:"Profiling",log:"混部日志",logP:"P 节点日志",logD:"D 节点日志",plot:"请求分布图",stats:"实测结果",host:"Host trace"};
 const base=location.pathname.replace(/\/$/,"");
 let token="", state, busy=false, schedulerView=null, checkingTuning=false;
+let communityData=null;
 const pageQuery=new URLSearchParams(location.search);
 let openSchedulerOnLoad=pageQuery.get("view")==="scheduler";
 function node(tag,text,cls){
@@ -157,7 +176,7 @@ function card(item){
  const head=node("div",null,"home-group-card-head");
  head.append(node("h2",name),node("small",selected?"当前组":group));
  const sources=node("div",null,"home-group-sources");
- if(!Object.keys(mounts).length)sources.append(node("p","可添加 Profiling 目录或 ZIP、服务化日志、请求分布图、实测结果、Host CPU 文件和社区快照。","home-group-empty"));
+ if(!Object.keys(mounts).length)sources.append(node("p","可添加 Profiling 目录或 ZIP、服务化日志、请求分布图、实测结果和 Host CPU 文件。","home-group-empty"));
  for(const [slot,label] of Object.entries(mounts)){
   const row=node("div",null,"home-group-source");
   const title=node("span",label);title.title=label;
@@ -189,8 +208,7 @@ const sourceCards=[
  ["服务化日志",".log · .txt",["log","logP","logD"],"选择 vLLM 或 vLLM-Ascend 完整启动日志。混部上传一份，P/D 分离时分别添加 P、D 节点日志。"],
  ["请求分布图",".html · .htm",["plot"],uploadRules.plot[2]],
  ["实测结果",".log · .md · .txt",["stats"],uploadRules.stats[2]],
- ["Host CPU 文件","Trace · 表格 · 压缩包",["host"],"选择 cpu_trace_all、ftrace、perf script、Chrome Trace JSON 或已解析的 .xlsx、.csv，支持 .gz、.zip。"],
- ["社区快照",".json",["community"],uploadRules.community[2]]
+ ["Host CPU 文件","Trace · 表格 · 压缩包",["host"],"选择 cpu_trace_all、ftrace、perf script、Chrome Trace JSON 或已解析的 .xlsx、.csv，支持 .gz、.zip。"]
 ];
 function sourceStatus(mounts,slot){
  const target=slot==="folder"?"profiling":slot;
@@ -324,17 +342,112 @@ async function refreshSchedulerTuning(){
   if(schedulerView===view)el("progress").textContent="调优同步失败："+error.message;
  }finally{checkingTuning=false}
 }
+function safeCommunityUrl(value){
+ try{const url=new URL(value);return ["http:","https:"].includes(url.protocol)?url.href:""}catch{return ""}
+}
+function communityStat(label,value){
+ const box=node("div",null,"community-stat");box.append(node("b",value==null||value===""?"—":String(value)),node("span",label));return box;
+}
+function communityTag(text,cls=""){
+ return node("span",text,"community-pill"+(cls?" "+cls:""));
+}
+function communityItem(item){
+ const row=node("article",null,"community-item");
+ const url=safeCommunityUrl(item.url);
+ const link=node("a",item.titleZh||item.title||"未命名条目");
+ if(url){link.href=url;link.target="_blank";link.rel="noopener noreferrer"}else{link.onclick=event=>event.preventDefault()}
+ row.append(link);
+ const meta=node("div",null,"community-meta");
+ meta.append(node("span","#"+item.number),node("span",item.day||""),node("span",item.author||""));
+ if(item.group)meta.append(node("span",item.group));
+ row.append(meta);
+ const tags=node("div",null,"community-tags");
+ if(item.categoryName)tags.append(communityTag(item.categoryName));
+ if(item.merged)tags.append(communityTag("已合入","is-merged"));
+ else if(item.state)tags.append(communityTag(item.state));
+ for(const feature of (item.features||[]).slice(0,4))tags.append(communityTag(feature.title));
+ if(tags.children.length)row.append(tags);
+ return row;
+}
+function communityStartDay(days){
+ const date=new Date(communityData.day+"T00:00:00Z");
+ if(Number.isNaN(date.getTime()))return"";
+ date.setUTCDate(date.getUTCDate()-(days-1));return date.toISOString().slice(0,10);
+}
+function filteredCommunityPrs(){
+ const query=el("community-query").value.trim().toLowerCase(),model=el("community-model").value;
+ const category=el("community-category").value,days=Number(el("community-days").value),start=communityStartDay(days);
+ return communityData.prs.filter(item=>{
+  if(model&&!(item.modelIds||[]).includes(model))return false;
+  if(category&&item.category!==category)return false;
+  if(start&&item.day&&item.day<start)return false;
+  if(!query)return true;
+  return [item.number,item.title,item.titleZh,item.author,...(item.models||[]),...(item.features||[]).map(feature=>feature.title)]
+    .join(" ").toLowerCase().includes(query);
+ });
+}
+function renderCommunityList(){
+ const list=el("community-list"),items=filteredCommunityPrs().slice(0,120);
+ list.replaceChildren();
+ if(!items.length){list.append(node("p","没有符合条件的近期 PR。","community-empty"));return}
+ for(const item of items)list.append(communityItem(item));
+}
+function communityToolbar(){
+ const toolbar=node("div",null,"community-toolbar");
+ const query=node("input");query.id="community-query";query.placeholder="搜索标题、编号、作者或特性";query.type="search";
+ const model=node("select");model.id="community-model";model.append(new Option("全部模型",""));
+ for(const item of communityData.models)model.append(new Option(item.name+(item.recentPrs?" · "+item.recentPrs:""),item.id));
+ const category=node("select");category.id="community-category";category.append(new Option("全部分类",""));
+ for(const [value,label] of [["performance","性能"],["feature","功能"],["bugfix","修复"],["other","其他"]])category.append(new Option(label,value));
+ const days=node("select");days.id="community-days";for(const value of [1,7,14,30])days.append(new Option("近 "+value+" 天",String(value)));days.value="30";
+ for(const control of [query,model,category,days]){control.oninput=renderCommunityList;control.onchange=renderCommunityList}
+ toolbar.append(query,model,category,days);return toolbar;
+}
+function renderCommunity(data){
+ communityData=data;
+ const root=node("section",null,"community"),head=node("div",null,"community-head"),intro=node("div");
+ intro.append(node("h1","社区日报"),node("p","由 MCP 直接读取公开上游；最近 PR、模型近况和社区活动都在这里，不占用数据组。"));
+ const status=data.cache?.stale?"缓存数据":data.cache?.hit?"缓存命中":"已读取最新数据";
+ const refresh=button("重新读取",()=>loadCommunity(true),"primary");
+ head.append(intro,node("span",status,"community-pill"),refresh);
+ const stats=node("div",null,"community-stats");
+ for(const [label,value] of [["模型",data.stats.models],["近 30 天 PR",data.stats.recentPrs],["已合入 PR",data.stats.mergedPrs],["今日更新",data.stats.todayUpdates],["本周合入",data.stats.prMergedWeek],["本周新 Issue",data.stats.issuesWeek]])stats.append(communityStat(label,value));
+ root.append(head,stats);
+ if(data.cache?.stale&&data.warning)root.append(node("div",data.warning,"community-warning"));
+ root.append(communityToolbar());
+ const layout=node("div",null,"community-layout"),recent=node("div",null,"community-panel"),today=node("div",null,"community-panel");
+ recent.append(node("h2","近期 PR"));const list=node("div",null,"community-list");list.id="community-list";recent.append(list);
+ today.append(node("h2","今日更新"));const updates=node("div",null,"community-today");
+ if(data.todayUpdates.length)for(const item of data.todayUpdates.slice(0,20))updates.append(communityItem({...item,models:[],features:[]}));
+ else updates.append(node("p","今天还没有新增更新。","community-empty"));
+ today.append(updates,node("h2","本周活跃贡献者"));
+ const people=node("div",null,"community-today");
+ if(data.people.committers.length)for(const item of data.people.committers)people.append(node("div","@"+item.login+" · 合入 "+item.merged,"community-item"));
+ else people.append(node("p","暂无贡献者统计。","community-empty"));
+ today.append(people);layout.append(recent,today);root.append(layout);
+ el("output").replaceChildren(root);renderCommunityList();
+}
+async function loadCommunity(refresh=false){
+ schedulerView=null;communityData=null;el("title").textContent="社区日报";el("viewer").hidden=false;
+ el("output").replaceChildren(node("p","正在读取社区日报…","report"));
+ try{
+  const data=await api(refresh?"/community/refresh":"/community",refresh?{method:"POST"}:{});
+  renderCommunity(data);
+ }catch(error){el("output").replaceChildren(node("p",error.message,"report"))}
+}
+const showCommunity=()=>loadCommunity(false);
 function renderTools(selected){
  const group=selected?.group;
  const tools=[
  ["AI负载分析","模型分层、算子时间线与耗时统计","get_workload_analyzer"],
  ["显存计算","权重分片、KV 容量、P/D 并发","get_memory_calculator"],
  ["调度仿真","调参、请求时间线与基线对比","get_scheduler_simulator"],
- ["Host分析","线程视图、CPU 调度时间线与统计","get_host_analyzer"],
- ["模型结构分析","网络分层与前向算子图","get_model_structure"]];
+  ["Host分析","线程视图、CPU 调度时间线与统计","get_host_analyzer"],
+  ["模型结构分析","网络分层与前向算子图","get_model_structure"],
+  ["社区日报","模型近况、社区活动与近期 PR","community_daily"]];
  el("tiles").replaceChildren();
  for(const [title,desc,tool] of tools){
-  const b=button("",()=>showAnalysis(title,tool,group));
+  const b=button("",()=>tool==="community_daily"?showCommunity():showAnalysis(title,tool,group));
   b.append(node("i","打开 ↗"),node("span",title),node("small",desc));el("tiles").append(b);
  }
 }
