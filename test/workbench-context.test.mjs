@@ -25,8 +25,8 @@ test("MCP 读取最新显存页参数，丢弃乱序更新和非白名单内容"
       result: { gib: { available_kv: 63.77 }, raw: "原始文件不应进入上下文" },
     },
   };
-  assert.equal((await update(workbench.url, snapshot, "invalid")).status, 401);
-  assert.equal((await update(workbench.url, snapshot)).status, 200);
+  assert.equal((await update(workbench.base_url, snapshot, "invalid")).status, 401);
+  assert.equal((await update(workbench.base_url, snapshot)).status, 200);
   const first = await callTool(client, "get_workbench_context");
   assert.equal(first.data.page.id, "kv-calculator");
   assert.equal(first.data.page_state.params.tp, 2);
@@ -37,24 +37,24 @@ test("MCP 读取最新显存页参数，丢弃乱序更新和非白名单内容"
     ...snapshot, sequence: 2, activate: false,
     page_state: { ready: true, params: { tp: 4, dp: 1, num_npus: 4 }, result: { gib: { available_kv: 70.25 } } },
   };
-  assert.equal((await update(workbench.url, changed)).status, 200);
-  await update(workbench.url, snapshot);
+  assert.equal((await update(workbench.base_url, changed)).status, 200);
+  await update(workbench.base_url, snapshot);
   const current = await callTool(client, "get_memory_context");
   assert.equal(current.data.source, "workbench");
   assert.equal(current.data.params.num_npus, 4);
   assert.equal(current.data.result.gib.available_kv, 70.25);
 
   const pending = { ...changed, sequence: 3, page_state: { ...changed.page_state, ready: false } };
-  await update(workbench.url, pending);
+  await update(workbench.base_url, pending);
   const loading = await callTool(client, "get_memory_context");
   assert.equal(loading.data.ready, false);
   assert.equal(loading.data.result, null);
 
-  await update(workbench.url, {
+  await update(workbench.base_url, {
     tab_id: otherTab, sequence: 1, page: "vllm-scheduler", visible: true, activate: true,
     group: null, page_state: { ready: true, params: { mnbt: 2048 }, result: { ttftMean: 0.205 } },
   });
-  await update(workbench.url, { ...changed, sequence: 4 });
+  await update(workbench.base_url, { ...changed, sequence: 4 });
   const selected = await callTool(client, "get_workbench_context");
   assert.equal(selected.data.page.id, "vllm-scheduler");
   const scheduler = await callTool(client, "get_scheduler_context");
@@ -62,8 +62,8 @@ test("MCP 读取最新显存页参数，丢弃乱序更新和非白名单内容"
 
   const explicit = await callTool(client, "get_workbench_context", { tab_id: firstTab });
   assert.equal(explicit.data.page.id, "kv-calculator");
-  await update(workbench.url, { tab_id: otherTab, sequence: 2, closed: true });
-  const replay = await update(workbench.url, { ...snapshot, tab_id: otherTab });
+  await update(workbench.base_url, { tab_id: otherTab, sequence: 2, closed: true });
+  const replay = await update(workbench.base_url, { ...snapshot, tab_id: otherTab });
   assert.equal((await replay.json()).accepted, false);
   const closed = await callTool(client, "get_workbench_context", { tab_id: otherTab });
   assert.equal(closed.data.status, "unavailable");

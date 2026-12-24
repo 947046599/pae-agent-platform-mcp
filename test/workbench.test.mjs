@@ -13,7 +13,7 @@ test("工作台与 MCP 共用挂载和选中组，重启后仍能读取，归档
   const manage = async args => (await callTool(first.client, "manage_workbench", args)).data;
   const initial = (await callTool(first.client, "get_workbench")).data;
   assert.ok(initial.ok);
-  const url = initial.url;
+  const url = initial.base_url;
   assert.equal((await fetch(url)).status, 200);
   assert.equal((await fetch(url + "/state")).status, 401);
   const headers = { authorization: "Bearer " + TEST_HTTP_TOKEN };
@@ -41,7 +41,7 @@ test("目录保留层级，P/D 挂载并发不丢失，网页可打开模型图�
   const { client, transport } = await connectServer({ env: { PAE_MCP_DATA_ROOT: root } });
   t.after(() => transport.close());
   const group = "multi";
-  const { data: { url } } = await callTool(client, "get_workbench");
+  const { data: { base_url: url } } = await callTool(client, "get_workbench");
   const headers = { authorization: "Bearer " + TEST_HTTP_TOKEN };
   const post = async (route, body) => (await fetch(url + route, { method: "POST", headers, body })).json();
   const run = (tool, args) => post("/run", JSON.stringify({ tool, args }));
@@ -131,7 +131,7 @@ test("工作台补交拒绝覆盖已挂载文件和切换日志模式，缺少�
   const { client, transport } = await connectServer({ env: { PAE_MCP_DATA_ROOT: root } });
   t.after(() => transport.close());
   const group = "add-only";
-  const { data: { url } } = await callTool(client, "get_workbench");
+  const { data: { base_url: url } } = await callTool(client, "get_workbench");
   const headers = { authorization: "Bearer " + TEST_HTTP_TOKEN };
   const upload = (slot, name) => fetch(`${url}/upload?group=${group}&slot=${slot}&name=${name}&add=1`, {
     method: "POST", headers, body: "mock source",

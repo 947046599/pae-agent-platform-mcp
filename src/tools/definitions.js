@@ -25,7 +25,7 @@ const register = (tool) => tools.push(tool);
 
 register({
   name: "get_workbench",
-  description: "打开独立工作台，返回访问地址、当前组及各组挂载文件，无需平台或配对。",
+  description: "打开独立工作台，返回当前组及各组挂载文件，以及可直接打开的自动登录工作台链接。链接由当前已鉴权的 MCP 调用生成，浏览器打开后自动换取工作台会话，不需要 Agent 操作浏览器或再次填写访问令牌。",
   inputSchema: object({}),
 });
 register({

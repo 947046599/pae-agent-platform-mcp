@@ -153,6 +153,7 @@ claude mcp add --transport http pae https://pae.example.com/mcp \
   `pair_web_session`。高可用用健康探针 + 有限隔离，不引入网关/数据库；容器长期运行示例可加
   `--restart unless-stopped`，重启后由客户端自动重连重新配对。
 - 健康检查：`GET /healthz` 返回 `{ ok, status, sessions, uptime_s, endpoint }`（只读存活信息）。
+- 工作台自动登录：已鉴权的 MCP 调用 `get_workbench` 会返回带短期一次性票据的工作台链接。浏览器打开后票据自动换取 HttpOnly、SameSite=Strict 的工作台会话 Cookie，并立即从地址栏移除；Agent 不需要浏览器控制能力，用户也不需要再次填写访问令牌。
 - HTTP 外层错误：顶层 `{ code(大写), message(中文), requestId }`（500 也带真实 requestId）；
   错误码登记见 [`mcp/error-codes.md`](../error-codes.md)。MCP 协议内部错误保持标准 JSON-RPC。
 - 日志只结构化记录 `request_id` 与 `code`，不记录请求体与密钥；容器支持 `SIGTERM` / `SIGINT` 优雅停止。

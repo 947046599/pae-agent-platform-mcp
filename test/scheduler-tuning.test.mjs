@@ -43,7 +43,7 @@ test("一次仿真调优固定负载，应用后同组页面可复算结果，�
   const { data: workbench } = await callTool(client, "get_workbench");
   const headers = { authorization: "Bearer " + TEST_HTTP_TOKEN };
   const getPage = async group => {
-    const result = await fetch(workbench.url + "/run", {
+    const result = await fetch(workbench.base_url + "/run", {
       method: "POST", headers, body: JSON.stringify({ tool: "get_scheduler_simulator", args: { group } }),
     }).then(response => response.json());
     return pageInput(result.html);
@@ -72,7 +72,7 @@ test("一次仿真调优固定负载，应用后同组页面可复算结果，�
   const rendered = engine.simulate(calibration, page.tuning.params).metrics;
   assert.equal(rendered.tpotMean, best.metrics.tpotMean);
   assert.equal(rendered.ttftMean, best.metrics.ttftMean);
-  const update = await fetch(workbench.url + "/scheduler-tuning?group=sample", { headers }).then(response => response.json());
+  const update = await fetch(workbench.base_url + "/scheduler-tuning?group=sample", { headers }).then(response => response.json());
   assert.equal(update.revision, page.tuning.revision);
   assert.equal((await getPage("other")).tuning, null);
 

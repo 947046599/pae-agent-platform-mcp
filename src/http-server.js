@@ -17,6 +17,7 @@ import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/
 import { createServer as createMcpServer } from "./server.js";
 import { httpConfig, validateHttpConfig, validateStartupConfig } from "./config.js";
 import { clearWebLinkSession, newWebLinkContext, runWithWebLinkContext } from "./lib/web-link.js";
+import { createWorkbenchAuth, workbenchScope as scopeForToken } from "./workbench-auth.js";
 
 const NAME = "pae-mcp-http";
 export const PROTOCOL_PATH = "/mcp";
@@ -39,12 +40,13 @@ function sendEnvelope(res, status, code, message, requestId) {
   res.end(body);
 }
 
-function sendJson(res, status, payload) {
+function sendJson(res, status, payload, extraHeaders = {}) {
   const body = JSON.stringify(payload);
   res.writeHead(status, {
     "content-type": "application/json; charset=utf-8",
     "cache-control": "no-store",
     "content-length": Buffer.byteLength(body),
+    ...extraHeaders,
   });
   res.end(body);
 }
@@ -110,6 +112,8 @@ export async function createHttpServer(overrides = {}) {
   const config = httpConfig(overrides);
   validateHttpConfig(config);
   validateStartupConfig();
+  const workbenchAuth = createWorkbenchAuth({ secret: config.token || crypto.randomBytes(32).toString("hex") });
+  const workbenchScope = scopeForToken(config.authMode === "bearer" ? config.token : "");
 
   /** @type {Map<string, {id: string|null, transport: *, webLink: {activeSession: *, pairing: *}, lastActive: number}>} */
   const sessions = new Map();
@@ -223,7 +227,12 @@ export async function createHttpServer(overrides = {}) {
     };
     // SDK 1.32.2 的 Server 单连接限制：每个 HTTP 会话一个独立 Server 实例
     const base = process.env.PAE_MCP_PUBLIC_URL || "http://" + (config.host === "0.0.0.0" ? "127.0.0.1" : config.host) + ":" + port;
-    record.server = createMcpServer(base.replace(/\/$/, "") + "/workbench");
+    const workbenchUrl = base.replace(/\/$/, "") + "/workbench";
+    record.server = createMcpServer(workbenchUrl, {
+      makeWorkbenchUrl: config.authMode === "none"
+        ? () => workbenchUrl
+        : () => workbenchAuth.ticketUrl(workbenchUrl, workbenchScope),
+    });
     await record.server.connect(record.transport);
     await runWithWebLinkContext(record.webLink, () => record.transport.handleRequest(req, res, parsed));
   }
@@ -259,8 +268,17 @@ export async function createHttpServer(overrides = {}) {
     }
     if (url.pathname === "/workbench" || url.pathname.startsWith("/workbench/")) {
       if (url.pathname === "/workbench/upload") req.setTimeout(120000);
-      const authorized = config.authMode === "none" || safeEqual(parseBearer(req.headers.authorization), config.token);
-      return workbenchRequest(req, res, url, { config, authorized, readBody, sendJson });
+      const authorized = config.authMode === "none"
+        || safeEqual(parseBearer(req.headers.authorization), config.token)
+        || workbenchAuth.sessionFromRequest(req, workbenchScope);
+      return workbenchRequest(req, res, url, {
+        config,
+        authorized,
+        workbenchAuth,
+        workbenchScope,
+        readBody,
+        sendJson,
+      });
     }
     if (url.pathname !== PROTOCOL_PATH) {
       logLine(requestId, "ROUTE_NOT_FOUND", 404);

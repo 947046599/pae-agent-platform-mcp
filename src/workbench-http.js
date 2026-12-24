@@ -101,7 +101,14 @@ async function renderView(body) {
   return { ...result, html };
 }
 
-export async function workbenchRequest(req, res, url, { config, authorized, sendJson, readBody }) {
+export async function workbenchRequest(req, res, url, {
+  config,
+  authorized,
+  workbenchAuth,
+  workbenchScope,
+  sendJson,
+  readBody,
+}) {
   const route = url.pathname.slice("/workbench".length);
   const local = /^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/i.test(req.headers.host || "");
   const origin = req.headers.origin;
@@ -117,6 +124,27 @@ export async function workbenchRequest(req, res, url, { config, authorized, send
       "content-security-policy": "frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'none'",
       "referrer-policy": "no-referrer" });
     return res.end(html.replace("/*GROUPS*/", () => css).replace("/*WORKBENCH_CONTEXT*/", () => context));
+  }
+  if (route === "/session" && req.method === "POST") {
+    try {
+      const body = await readBody(req, 16 * 1024);
+      const parsed = JSON.parse(body.toString("utf8"));
+      const session = workbenchAuth?.issueSession(parsed?.ticket, workbenchScope);
+      if (!session) {
+        return sendJson(res, 401, {
+          ok: false,
+          code: "invalid_workbench_ticket",
+          message: "工作台登录票据无效或已过期，请让 Agent 重新调用 get_workbench 获取链接",
+        });
+      }
+      const secure = Boolean(req.socket?.encrypted)
+        || String(req.headers["x-forwarded-proto"] || "").split(",")[0].trim().toLowerCase() === "https";
+      return sendJson(res, 200, { ok: true }, {
+        "set-cookie": workbenchAuth.sessionCookie(session, { secure }),
+      });
+    } catch {
+      return sendJson(res, 400, { ok: false, message: "工作台登录请求不合法" });
+    }
   }
   if (!authorized) return sendJson(res, 401, { ok: false, message: "请在本页输入 MCP 访问令牌" });
   try {

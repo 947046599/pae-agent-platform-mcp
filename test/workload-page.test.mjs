@@ -31,7 +31,7 @@ test("MCP 资源与工作台打开同一独立负载分析页，保留多卡明�
   assert.deepEqual(input.ranks.map(rank => rank.pp), [0, 1]);
   for (const rank of input.ranks) assert.match(gunzipSync(Buffer.from(rank.csv, "base64")).toString(), /Start Time\(us\)/);
 
-  const { data: { url } } = await callTool(client, "get_workbench");
+  const { data: { base_url: url } } = await callTool(client, "get_workbench");
   const response = await fetch(url + "/run", {
     method: "POST", headers: { authorization: "Bearer " + TEST_HTTP_TOKEN },
     body: JSON.stringify({ tool: "get_workload_analyzer", args: {} }),

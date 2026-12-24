@@ -89,6 +89,21 @@ http://127.0.0.1:8790/workbench
 
 所有上传和分析操作都在这台电脑上完成。
 
+## 通过云端 MCP 打开远程工作台
+
+当 MCP 以 Bearer 鉴权运行在服务器上时，Agent 调用 `get_workbench` 会得到：
+
+```json
+{
+  "url": "https://pae.example.com/workbench#ticket=短期一次性票据",
+  "base_url": "https://pae.example.com/workbench"
+}
+```
+
+Agent 只需要把 `url` 返回给用户或交给客户端打开。浏览器会自动用票据换取 HttpOnly 会话 Cookie，并立即从地址栏移除票据；用户不需要再次填写访问令牌，Agent 也不需要具备点击、输入等浏览器控制能力。
+
+`base_url` 仅供程序拼接 `/state`、`/upload` 等接口路径，不应作为人工打开的登录链接。
+
 ## 先配置 MCP、后启动 Agent
 
 可以先执行一次 `pae-agent init` 并配置 MCP，不必立即运行 Agent。

@@ -125,7 +125,7 @@ async function execute(fn){
 }
 async function api(route,options={}){
  const headers=token?{Authorization:"Bearer "+token}:{};
- const response=await fetch(base+route,{...options,headers});
+ const response=await fetch(base+route,{credentials:"same-origin",...options,headers});
  if(response.status===401){el("login").hidden=false;throw Error("请输入工作台访问令牌，仅在本页内存中使用。")}
  const result=await response.json();
  if(!response.ok||result.ok===false)throw Error(result.error?.message||result.message||"无法获取工作台状态");
@@ -451,11 +451,21 @@ function renderTools(selected){
   b.append(node("i","打开 ↗"),node("span",title),node("small",desc));el("tiles").append(b);
  }
 }
+async function exchangeWorkbenchTicket(){
+ const params=new URLSearchParams(location.hash.replace(/^#/,""));
+ const ticket=params.get("ticket");
+ if(!ticket)return;
+ history.replaceState(null,"",location.pathname+location.search);
+ try{
+  const response=await fetch(base+"/session",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({ticket})});
+  if(!response.ok)throw Error("工作台登录票据无效或已过期，请重新调用 get_workbench");
+ }catch(error){el("notice").textContent=error.message}
+}
 el("login").onsubmit=e=>{e.preventDefault();token=el("credential").value;el("credential").value="";execute(refresh)};
 el("guide").onclick=()=>execute(async()=>show("使用说明和案例",await run("get_usage_guide",{},true),"get_usage_guide",state?.active));
 el("refresh").onclick=()=>execute(refresh);el("new").onclick=()=>editName();el("cancel").onclick=()=>el("modal").close();
 el("back").onclick=()=>{schedulerView=null;el("output").replaceChildren();el("viewer").hidden=true;liveContext.home(state);execute(refresh)};
-execute(refresh);
+exchangeWorkbenchTicket().finally(()=>execute(refresh));
 setInterval(refreshSchedulerTuning,1000);
 setInterval(()=>{if(!busy&&!document.hidden&&!el("modal").open&&el("viewer").hidden&&state)refresh().catch(error=>el("notice").textContent=error.message)},5000);
 </script></html>

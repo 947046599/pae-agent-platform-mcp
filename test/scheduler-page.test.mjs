@@ -28,7 +28,7 @@ test("独立调度页内置 P/D 日志、请求负载、实测和图表，MCP �
   assert.equal(input.logD.found.tp, 2);
   assert.ok(input.stats.data.tpot.mean > 0);
 
-  const { data: { url } } = await callTool(client, "get_workbench");
+  const { data: { base_url: url } } = await callTool(client, "get_workbench");
   const response = await fetch(url + "/run", {
     method: "POST", headers: { authorization: "Bearer " + TEST_HTTP_TOKEN },
     body: JSON.stringify({ tool: "get_scheduler_simulator", args: {} }),

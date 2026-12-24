@@ -43,7 +43,7 @@ test("工作台与 MCP 资源共享独立 Host 页面", async t => {
   assert.ok(input.result.threads.some(thread => thread.comm === "python"));
   assert.ok(input.result.timeline.intervals.length > 0);
 
-  const { data: { url } } = await callTool(client, "get_workbench");
+  const { data: { base_url: url } } = await callTool(client, "get_workbench");
   const response = await fetch(url + "/run", {
     method: "POST", headers: { authorization: "Bearer " + TEST_HTTP_TOKEN },
     body: JSON.stringify({ tool: "get_host_analyzer", args: {} }),

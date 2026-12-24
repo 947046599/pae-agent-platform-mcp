@@ -21,7 +21,7 @@ test("使用说明和案例无需数据根，工作台和 MCP 资源打开同一
   assert.match(page.text, /get_host_analyzer/);
   assert.match(page.text, /search_community_prs/);
 
-  const { data: { url } } = await callTool(client, "get_workbench");
+  const { data: { base_url: url } } = await callTool(client, "get_workbench");
   const response = await fetch(url + "/run", {
     method: "POST", headers: { authorization: "Bearer " + TEST_HTTP_TOKEN },
     body: JSON.stringify({ tool: "get_usage_guide", args: {} }),
