@@ -13,7 +13,12 @@ import {
   newChannelCredential,
 } from "./bridge-protocol.js";
 import { ToolError, safeErrorMessage } from "./errors.js";
-import { clearWebLinkSession, newWebLinkContext, runWithWebLinkContext } from "./lib/web-link.js";
+import {
+  clearWebLinkSession,
+  getWebLinkContextSnapshot,
+  newWebLinkContext,
+  runWithWebLinkContext,
+} from "./lib/web-link.js";
 import { callTool, createServer as createMcpServer } from "./server.js";
 
 const BODY_LIMIT = 2 * 1024 * 1024;
@@ -183,11 +188,13 @@ export async function createGatewayServer(options = {}) {
       return { isError: true, result: { ok: false, error: { code: "bridge_offline", message: "该用户的本地数据桥当前不在线" } } };
     }
     try {
+      const webLink = getWebLinkContextSnapshot();
       return await queueJob(channel, {
         id: crypto.randomUUID(),
         kind: "tool",
         name,
         args: args && typeof args === "object" ? args : {},
+        ...((webLink.webUrl || webLink.activeSession) ? { webLink } : {}),
       }, callTimeoutMs);
     } catch (error) {
       return { isError: true, result: { ok: false, error: { code: error.code || "bridge_error", message: safeErrorMessage(error) } } };

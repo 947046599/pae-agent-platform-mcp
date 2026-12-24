@@ -5,6 +5,7 @@ import { createHttpServer } from "./http-server.js";
 import { callTool } from "./server.js";
 import { readRegisteredResource } from "./tools/model-structure.js";
 import { safeErrorMessage } from "./errors.js";
+import { newWebLinkContext, runWithWebLinkContext } from "./lib/web-link.js";
 
 function identityPath(configured) {
   return configured || path.join(os.homedir(), ".pae-bridge", "identity.json");
@@ -128,6 +129,14 @@ async function executeJob(job) {
     } catch (error) {
       return { ok: false, error: { message: safeErrorMessage(error) } };
     }
+  }
+  if (job.webLink) {
+    const context = {
+      ...newWebLinkContext(),
+      webUrl: typeof job.webLink.webUrl === "string" ? job.webLink.webUrl : null,
+      activeSession: job.webLink.activeSession ? { ...job.webLink.activeSession } : null,
+    };
+    return runWithWebLinkContext(context, () => callTool(job.name, job.args));
   }
   return callTool(job.name, job.args);
 }

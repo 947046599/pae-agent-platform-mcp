@@ -32,3 +32,5 @@
 ## 可选网页联动
 
 配置 `PAE_MCP_WEB_URL` 后，可以用 `pair_web_session` 配对已有 PAE 网页，再调用 `get_web_context`、`get_workbench_mounts` 查询网页状态。需要联动选择本地数据组时用 `bind_web_group`。定位或把参数应用到网页时，调用 `locate_web`、`apply_scheduler_params` 或 `apply_memory_params`。工作台内置的交互页、`simulate_scheduler` 和 `estimate_memory` 直接在 MCP 服务中运行。
+
+云端网关只保存当前 MCP 会话的配对状态。需要访问本地数据组的网页联动调用会连同服务地址和当前会话上下文转发给数据桥，数据桥只在本次调用内使用，不把配对令牌写入磁盘。

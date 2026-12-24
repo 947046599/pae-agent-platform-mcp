@@ -10,7 +10,6 @@ export const PUBLIC_TOOLS = new Set([
   "read_skill_file",
   "pair_web_session",
   "get_web_context",
-  "get_workbench_mounts",
   "locate_web",
 ]);
 

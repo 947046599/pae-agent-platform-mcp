@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import fsp from "node:fs/promises";
+import http from "node:http";
 import path from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
@@ -55,6 +56,7 @@ function bridgeEnvironment(gatewayUrl, root, name) {
     PAE_BRIDGE_STATE_FILE: path.join(root, ".pae-bridge.json"),
     PAE_BRIDGE_CLIENT_CONFIG_FILE: path.join(root, ".pae-bridge-mcp.json"),
     PAE_MCP_COMMUNITY_STATE_URL: "",
+    PAE_MCP_WEB_URL: "",
   };
 }
 
@@ -86,6 +88,69 @@ async function stopBridge(child) {
   const closed = once(child, "close");
   child.kill();
   await closed;
+}
+
+async function startWebRelay() {
+  const claims = new Set(["BRIDGE-CODE"]);
+  const webToken = "bridge-web-session-token";
+  const server = http.createServer(async (req, res) => {
+    const url = new URL(req.url, "http://127.0.0.1");
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    const body = chunks.length ? JSON.parse(Buffer.concat(chunks).toString("utf8")) : {};
+    const send = (status, value) => {
+      res.writeHead(status, { "content-type": "application/json" });
+      res.end(JSON.stringify(value));
+    };
+    if (req.method === "POST" && url.pathname === "/api/v1/web-link/claim") {
+      if (!claims.has(body.code)) return send(404, { ok: false, error: { code: "pair_code_invalid" } });
+      claims.delete(body.code);
+      return send(200, {
+        ok: true,
+        session_id: "web-session-1",
+        agent_token: webToken,
+        agent_name: "pae-bridge",
+        selection_version: 1,
+        status: "connected",
+      });
+    }
+    if (req.headers["x-pae-link-token"] !== webToken) return send(401, { ok: false, error: { code: "unauthorized" } });
+    if (req.method === "GET" && url.pathname === "/api/v1/web-link/sessions/web-session-1/state") {
+      return send(200, {
+        ok: true,
+        session_id: "web-session-1",
+        paired: true,
+        status: "connected",
+        browser_connected: true,
+        selection_version: 1,
+        context: {
+          group_id: "web-group-1",
+          group_name: "网页测试组",
+          workbench: {
+            ready: true,
+            groups: [{
+              id: "web-group-1",
+              name: "网页测试组",
+              sources: [{ type: "profiling", name: "web-profile" }],
+            }],
+          },
+        },
+        web_group_id: "web-group-1",
+        binding: null,
+        bindings: [],
+        pair_expires_at: Math.floor(Date.now() / 1000) + 600,
+      });
+    }
+    return send(404, { ok: false, error: { code: "not_found" } });
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  return {
+    url: `http://127.0.0.1:${server.address().port}`,
+    close: () => new Promise((resolve) => {
+      server.closeAllConnections?.();
+      server.close(resolve);
+    }),
+  };
 }
 
 test("同一网关下两个本地数据桥自动获得独立通道，数据与资源互不串用", async (t) => {
@@ -154,6 +219,14 @@ test("同一网关下两个本地数据桥自动获得独立通道，数据与�
   assert.equal(blockedLocalMcp.status, 404, "本地数据桥不能提供 MCP 入口");
   const localHealth = await fetch(new URL("/healthz", readyA.workbenchUrl)).then((response) => response.json());
   assert.equal(localHealth.endpoint, null, "本地数据桥健康检查不应声明 MCP 端点");
+  const localMounts = await linkA.client.callTool({ name: "get_workbench_mounts", arguments: {} });
+  assert.equal(localMounts.isError, undefined, JSON.stringify(localMounts.structuredContent));
+  assert.equal(localMounts.structuredContent.configured, true);
+  assert.deepEqual(
+    localMounts.structuredContent.groups.map((group) => group.group),
+    ["alpha-group"],
+    "工作台挂载清单必须由本地数据桥返回",
+  );
 
   const [groupsA, groupsB] = await Promise.all([
     linkA.client.callTool({ name: "list_data_groups", arguments: {} }),
@@ -230,4 +303,44 @@ test("网关重启后保留永久设备身份，本地数据桥不需要重新�
   const second = await waitMarker(bridge, "PAE_BRIDGE_READY ");
   assert.equal(second.deviceId, first.deviceId);
   assert.equal(second.mcpUrl, gateway.baseUrl + "/mcp");
+});
+
+test("云端网页联动上下文随调用转发到本地数据桥", async (t) => {
+  const root = await makeTempRoot();
+  await writeManifest(root, "local-group", { name: "本地测试组" });
+  const relay = await startWebRelay();
+  const previousWebUrl = process.env.PAE_MCP_WEB_URL;
+  process.env.PAE_MCP_WEB_URL = relay.url;
+  const gateway = await createGatewayServer({ host: "127.0.0.1", port: 0 });
+  let initializer;
+  let bridge;
+  let link;
+  t.after(async () => {
+    if (link) await link.transport.close();
+    await stopBridge(bridge);
+    await stopBridge(initializer);
+    await gateway.close();
+    await relay.close();
+    if (previousWebUrl === undefined) delete process.env.PAE_MCP_WEB_URL;
+    else process.env.PAE_MCP_WEB_URL = previousWebUrl;
+    await removeTempRoot(root);
+  });
+
+  initializer = initBridge(gateway.baseUrl, root, "网页联动用户");
+  const initialized = await waitMarker(initializer, "PAE_BRIDGE_INITIALIZED ");
+  bridge = runBridge(gateway.baseUrl, root, "网页联动用户");
+  await waitMarker(bridge, "PAE_BRIDGE_READY ");
+  link = await connect(initialized.mcpUrl, initialized.deviceId);
+
+  const paired = await link.client.callTool({ name: "pair_web_session", arguments: { code: "BRIDGE-CODE" } });
+  assert.equal(paired.isError, undefined, JSON.stringify(paired.structuredContent));
+  assert.equal(paired.structuredContent.status, "connected");
+
+  const mounts = await link.client.callTool({ name: "get_workbench_mounts", arguments: {} });
+  assert.equal(mounts.isError, undefined, JSON.stringify(mounts.structuredContent));
+  assert.equal(mounts.structuredContent.configured, true);
+  assert.equal(mounts.structuredContent.status, "connected");
+  assert.equal(mounts.structuredContent.web_group_id, "web-group-1");
+  assert.equal(mounts.structuredContent.workbench.groups[0].web_group_id, "web-group-1");
+  assert.equal(mounts.structuredContent.workbench.groups[0].sources[0].name, "web-profile");
 });

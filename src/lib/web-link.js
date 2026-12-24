@@ -17,7 +17,7 @@ function webLinkCtx() {
 }
 
 export function newWebLinkContext() {
-  return { activeSession: null, pairing: null };
+  return { webUrl: null, activeSession: null, pairing: null };
 }
 
 export function runWithWebLinkContext(context, fn) {
@@ -30,8 +30,20 @@ export function clearWebLinkSession() {
   context.pairing = null;
 }
 
+function webLinkBase() {
+  return webLinkCtx().webUrl || webLinkConfig().url;
+}
+
+export function getWebLinkContextSnapshot() {
+  const context = webLinkCtx();
+  return {
+    webUrl: webLinkBase(),
+    activeSession: context.activeSession ? { ...context.activeSession } : null,
+  };
+}
+
 export function webLinkEnabled() {
-  return Boolean(webLinkConfig().url);
+  return Boolean(webLinkBase());
 }
 
 /** 本机免配对模式：与前端 PAE_WEB_LINK_ALLOW_UNPAIRED=1 配套，未配对时自动接管在线浏览器会话。 */
@@ -50,7 +62,7 @@ export function resetWebSession() {
 }
 
 async function send(method, pathname, { body, token } = {}) {
-  const base = webLinkConfig().url;
+  const base = webLinkBase();
   if (!base) throw new ToolError("web_not_configured", "未配置网页联动服务地址 PAE_MCP_WEB_URL");
   const headers = { accept: "application/json" };
   if (body !== undefined) headers["content-type"] = "application/json";
