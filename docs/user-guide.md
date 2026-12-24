@@ -70,6 +70,29 @@ pae-bridge run --data-root D:\PAE数据 --local-port 8790
 
 数据桥启动后会自动连接云端。MCP 客户端不需要重新配置。
 
+## 引用大型 Profiling 目录
+
+大型 Profiling 不需要上传或复制。启动数据桥时显式授权一个或多个本地根目录：
+
+```powershell
+pae-bridge run --data-root D:\PAE数据 --local-port 8790 --reference-root D:\ProfilingData
+```
+
+`--reference-root` 可以重复传入多个目录。然后在工作台点击“引用已有 Profiling 目录”，选择授权根并填写相对路径，例如：
+
+```text
+models/Qwen3.5-27B/profiling
+```
+
+引用模式具有以下边界：
+
+- 原始文件保留在 `D:\ProfilingData`，不复制到数据组目录。
+- 数据组清单只记录根目录 ID、相对路径和显示名，不记录绝对路径。
+- Profiling 分析直接读取原始目录。
+- 路径穿越和指向授权根之外的符号链接会被拒绝。
+- 解除引用只修改数据组清单，不删除原始文件。
+- 授权根目录在 `PAE_BRIDGE_REFERENCE_ROOTS` 环境变量中配置；CLI 参数会写入该变量。
+
 ## 打开本地工作台
 
 数据桥运行时，在浏览器打开：

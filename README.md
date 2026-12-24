@@ -62,6 +62,8 @@ pae-bridge run --data-root D:\PAE数据 --local-port 8790
 http://127.0.0.1:8790/workbench
 ```
 
+大型 Profiling 不需要复制。可用 `--reference-root D:\ProfilingData`（可重复）授权原始目录根，再在工作台点“引用已有 Profiling 目录”，填写该根目录内的相对路径。数据组只保存授权根 ID、相对路径和显示名。
+
 数据桥主动连接云端，不需要公网 IP，也不需要开放入站端口。完整步骤见 [用户使用说明](docs/user-guide.md)。
 
 ## 用户隔离

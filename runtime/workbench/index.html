@@ -233,7 +233,28 @@ function upload(item){
   return card;
  });
  const status=choices.every(choice=>choice.disabled)?"所有数据源均已添加。":"请选择待添加的数据源。";
- dialog("添加数据源",[node("p","数据组「"+item.name+"」。"+status),...choices],null);
+  const extra=[];
+  if(!item.mounts.profiling&&typeof state!=="undefined"&&Array.isArray(state.reference_roots)&&state.reference_roots.length){
+   extra.push(button("引用已有 Profiling 目录（不复制）",()=>referenceProfiling(item),"primary"));
+  }
+  dialog("添加数据源",[node("p","数据组「"+item.name+"」。"+status),...choices,...extra],null);
+ el("modal").classList.add("sources");
+}
+function referenceProfiling(item){
+ const roots=state.reference_roots||[];
+ const rootSelect=node("select");
+ for(const root of roots)rootSelect.append(new Option(root.name+" · "+root.id.slice(0,6),root.id));
+ const pathInput=node("input");pathInput.required=true;pathInput.placeholder="例如 models/qwen/profiling；授权根目录本身填 .";
+ const rootLabel=node("label","授权根目录");rootLabel.append(rootSelect);
+ const pathLabel=node("label","根目录内的相对路径");pathLabel.append(pathInput);
+ dialog("引用已有 Profiling",[
+  node("p","直接读取原位置，不复制、不上传文件。解除引用不会删除原始数据。"),
+  rootLabel,pathLabel
+ ],()=>{
+  const relative=pathInput.value.trim();
+  if(!relative)throw Error("请填写授权根目录内的相对路径");
+  return manage("reference",item.group,{slot:"profiling",root_id:rootSelect.value,path:relative});
+ });
  el("modal").classList.add("sources");
 }
 function chooseSource(item,title,keys,slot){

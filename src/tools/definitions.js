@@ -35,13 +35,14 @@ register({
 });
 register({
   name: "manage_workbench",
-  description: "管理独立工作台。create 新建并选中，select 切换，rename 改显示名，archive 归档，restore 恢复，mount 挂载组内相对路径，unmount 解除挂载。保留源文件。",
+  description: "管理独立工作台。create 新建并选中，select 切换，rename 改显示名，archive 归档，restore 恢复，mount 挂载组内相对路径，reference 引用授权根目录内已有 Profiling 路径且不复制文件，unmount 解除挂载。保留源文件。",
   inputSchema: object({
-    action: { type: "string", enum: ["create", "select", "rename", "archive", "restore", "mount", "unmount"] },
+    action: { type: "string", enum: ["create", "select", "rename", "archive", "restore", "mount", "reference", "unmount"] },
     group: GROUP,
     name: { type: "string", minLength: 1, maxLength: 80 },
     slot: { type: "string", enum: ["profiling", "log", "logP", "logD", "plot", "stats", "host"] },
     path: { type: "string", minLength: 1, maxLength: 1024 },
+    root_id: { type: "string", minLength: 16, maxLength: 16, pattern: "^[a-f0-9]{16}$" },
   }, ["action", "group"]),
 });
 

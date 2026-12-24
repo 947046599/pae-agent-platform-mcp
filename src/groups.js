@@ -2,6 +2,7 @@ import fsp from "node:fs/promises";
 import { lstatSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { ToolError } from "./errors.js";
+import { findReferenceRoot, isReferenceSection, resolveReferenceTarget } from "./reference-roots.js";
 
 const MANIFEST_NAME = "pae-group.json";
 const ROOT_MARKER_NAME = ".pae-mcp-root.json";
@@ -201,6 +202,19 @@ export async function resolveGroupPath(loaded, rel) {
   return resolveInside(loaded.dir, rel);
 }
 
+export async function resolveManifestPath(loaded, section) {
+  if (isReferenceSection(section)) return (await resolveReferenceTarget(section)).real;
+  const relative = typeof section === "string" ? section : section?.path;
+  return resolveGroupPath(loaded, relative);
+}
+
+async function referenceRootFor(loaded) {
+  const section = loaded.manifest?.profiling;
+  if (!isReferenceSection(section)) return null;
+  loaded.referenceRootPromise ??= findReferenceRoot(section.root_id);
+  return loaded.referenceRootPromise;
+}
+
 export async function resolveInsideAuthorized(loaded, absolutePath) {
   let real;
   try {
@@ -208,7 +222,10 @@ export async function resolveInsideAuthorized(loaded, absolutePath) {
   } catch {
     throw new ToolError("missing_data", "数据文件不存在");
   }
-  if (!isInside(loaded.dir, real)) throw new ToolError("path_outside_root", "数据文件超出数据组授权范围");
+  const referenceRoot = await referenceRootFor(loaded);
+  if (!isInside(loaded.dir, real) && !(referenceRoot && isInside(referenceRoot.path, real))) {
+    throw new ToolError("path_outside_root", "数据文件超出数据组授权范围");
+  }
   return real;
 }
 

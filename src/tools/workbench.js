@@ -3,6 +3,7 @@ import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { dataRoot, defaultGroupName, listGroups, loadGroup, resolveGroupPath, sanitizeDisplayName } from "../groups.js";
 import { ToolError } from "../errors.js";
+import { listReferenceRoots, resolveReferenceTarget } from "../reference-roots.js";
 
 const serviceSlots = ["log", "logP", "logD", "plot", "stats"];
 export const slots = ["profiling", "host", ...serviceSlots];
@@ -33,7 +34,14 @@ export async function getWorkbench() {
     groups.push({ group, name, archived: Boolean(manifest.workbenchArchived), mounts: mountNames(manifest) });
   }
   const active = groups.find(item => !item.archived && item.group === defaultGroupName())?.group || null;
-  return { ok: true, configured: listed.configured, active, groups, url: "/workbench" };
+  return {
+    ok: true,
+    configured: listed.configured,
+    active,
+    groups,
+    reference_roots: await listReferenceRoots(),
+    url: "/workbench",
+  };
 }
 
 async function atomicWrite(directory, filename, content) {
@@ -42,13 +50,26 @@ async function atomicWrite(directory, filename, content) {
   await fs.rename(temporary, path.join(directory, filename));
 }
 
-async function updateMount(loaded, { action, slot, path: relative }) {
+async function updateMount(loaded, { action, slot, path: relative, root_id: rootId }) {
   if (!slots.includes(slot)) throw invalid("请选择数据源类型");
   const manifest = loaded.manifest;
   const target = serviceSlots.includes(slot) ? (manifest.serviceLog ??= {}) : manifest;
   if (action === "unmount") {
     delete target[slot];
     if (target !== manifest && !Object.keys(target).length) delete manifest.serviceLog;
+    return;
+  }
+  if (action === "reference") {
+    if (slot !== "profiling") throw invalid("目前只有 Profiling 支持引用已有目录");
+    const resolved = await resolveReferenceTarget({ mode: "reference", root_id: rootId, path: relative });
+    const stat = await fs.stat(resolved.real);
+    if (!stat.isDirectory() && !stat.isFile()) throw invalid("引用的 Profiling 路径必须是目录或文件");
+    manifest.profiling = {
+      mode: "reference",
+      root_id: resolved.root.id,
+      path: resolved.relative,
+      name: sanitizeDisplayName(resolved.relative === "." ? resolved.root.name : resolved.relative),
+    };
     return;
   }
   if (!relative || relative.includes(":") || relative.split(/[\\/]/).includes("..")) throw invalid("请使用组内相对路径");
@@ -80,7 +101,7 @@ async function changeGroup(args, addOnly) {
     if (action === "archive") loaded.manifest.workbenchArchived = true;
     if (action === "restore") delete loaded.manifest.workbenchArchived;
     if (action === "mount" && addOnly) assertSourceAvailable(loaded, args.slot);
-    if (action === "mount" || action === "unmount") await updateMount(loaded, args);
+    if (action === "mount" || action === "unmount" || action === "reference") await updateMount(loaded, args);
     if (action !== "select") {
       const json = JSON.stringify(loaded.manifest, null, 2);
       if (Buffer.byteLength(json) > 262144) throw invalid("清单超出大小限制");

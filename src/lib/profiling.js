@@ -2,7 +2,7 @@ import fsp from "node:fs/promises";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { ToolError } from "../errors.js";
-import { resolveGroupPath, resolveInsideAuthorized, safeReadGroupFile } from "../groups.js";
+import { resolveInsideAuthorized, resolveManifestPath, safeReadGroupFile } from "../groups.js";
 import { openZip } from "./zip.js";
 import { RUNTIME_ROOT } from "./runtime.js";
 
@@ -37,7 +37,7 @@ function profilingSection(loaded) {
   if (!section) throw new ToolError("missing_data", "该数据组未挂载 Profiling（清单缺少 profiling 配置）");
   if (typeof section === "string") return { path: section, name: null };
   if (typeof section === "object" && !Array.isArray(section) && typeof section.path === "string") {
-    return { path: section.path, name: typeof section.name === "string" ? section.name : null };
+    return { ...section, path: section.path, name: typeof section.name === "string" ? section.name : null };
   }
   throw new ToolError("invalid_manifest", "profiling 配置必须是路径字符串或 {path,name}");
 }
@@ -238,7 +238,7 @@ async function computeStamp(loaded, targets) {
 
 async function inspectSource(loaded, keepArchive = false) {
   const section = profilingSection(loaded);
-  const sourceReal = await resolveGroupPath(loaded, section.path);
+  const sourceReal = await resolveManifestPath(loaded, section);
   const stat = await fsp.stat(sourceReal);
   let source;
   if (stat.isDirectory()) {

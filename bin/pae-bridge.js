@@ -1,9 +1,23 @@
 #!/usr/bin/env node
+import path from "node:path";
 import { initLocalBridge, runLocalBridge } from "../src/local-bridge.js";
 
 function value(flag, fallback = "") {
   const index = process.argv.indexOf(flag);
   return index >= 0 && process.argv[index + 1] ? process.argv[index + 1] : fallback;
+}
+
+function values(flag) {
+  const found = [];
+  for (let index = 2; index < process.argv.length; index += 1) {
+    if (process.argv[index] === flag && process.argv[index + 1] && !process.argv[index + 1].startsWith("--")) {
+      found.push(process.argv[index + 1]);
+      index += 1;
+    } else if (process.argv[index].startsWith(`${flag}=`)) {
+      found.push(process.argv[index].slice(flag.length + 1));
+    }
+  }
+  return found;
 }
 
 let instance = null;
@@ -41,6 +55,8 @@ if (command === "init") {
 } else if (command === "run") {
   const dataRoot = value("--data-root", process.env.PAE_MCP_DATA_ROOT || "");
   if (dataRoot) process.env.PAE_MCP_DATA_ROOT = dataRoot;
+  const referenceRoots = values("--reference-root");
+  if (referenceRoots.length) process.env.PAE_BRIDGE_REFERENCE_ROOTS = referenceRoots.join(path.delimiter);
   process.on("SIGTERM", () => { void shutdown("SIGTERM"); });
   process.on("SIGINT", () => { void shutdown("SIGINT"); });
   runLocalBridge({
@@ -63,6 +79,6 @@ if (command === "init") {
       process.exit(1);
     });
 } else {
-  process.stderr.write("用法：pae-bridge <init|run> [--gateway-url URL] [--data-root 目录]\n");
+  process.stderr.write("用法：pae-bridge <init|run> [--gateway-url URL] [--data-root 目录] [--reference-root 目录]\n");
   process.exit(1);
 }

@@ -74,6 +74,14 @@ pae-bridge run
 PAE_BRIDGE_READY {"deviceId":"...","mcpUrl":"https://pae.example.com/mcp","workbenchUrl":"http://127.0.0.1:8790/workbench"}
 ```
 
+需要引用大型 Profiling 时，在 `run` 命令中增加授权根目录：
+
+```powershell
+pae-bridge run --data-root D:\PAE数据 --local-port 8790 --reference-root D:\ProfilingData
+```
+
+`--reference-root` 可以重复。数据组只保存根 ID 和相对路径，分析直接读取原位置，不复制文件。未授权的目录、路径穿越和越界符号链接会被拒绝。
+
 本地工作台直接访问用户电脑上的 `D:\PAE数据`。
 
 ## 先配置 MCP、后启动数据桥
