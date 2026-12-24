@@ -61,7 +61,7 @@ function closeWaiter(waiter) {
 
 export async function createGatewayServer(options = {}) {
   const host = options.host || "127.0.0.1";
-  const configuredPort = options.port ?? 8788;
+  const configuredPort = options.port ?? 8787;
   const stateFile = options.stateFile || null;
   const pollTimeoutMs = options.pollTimeoutMs ?? 25_000;
   const callTimeoutMs = options.callTimeoutMs ?? 120_000;
@@ -165,6 +165,14 @@ export async function createGatewayServer(options = {}) {
 
   function agentOnline(channel) {
     return channel.waiters.length > 0 || Date.now() - channel.lastSeen <= pollTimeoutMs * 2;
+  }
+
+  function publicBaseFor(req) {
+    if (options.publicUrl) return String(options.publicUrl).replace(/\/+$/, "");
+    const proto = String(req.headers["x-forwarded-proto"] || "").split(",")[0].trim().toLowerCase()
+      || (req.socket?.encrypted ? "https" : "http");
+    const hostHeader = String(req.headers.host || `${host}:${port}`);
+    return `${proto}://${hostHeader}`;
   }
 
   async function dispatchTool(channelId, name, args) {
@@ -290,7 +298,10 @@ export async function createGatewayServer(options = {}) {
       record.transport.onclose = () => {
         if (record.id) sessions.delete(record.id);
       };
-      record.server = createMcpServer(channel.workbenchUrl, gatewayOptions(deviceId, channel));
+      record.server = createMcpServer(channel.workbenchUrl, {
+        ...gatewayOptions(deviceId, channel),
+        resolveWorkbenchUrl: () => channel.workbenchUrl,
+      });
       await record.server.connect(record.transport);
       return runWithWebLinkContext(record.webLink, () => record.transport.handleRequest(req, res, parsed));
     }
@@ -315,7 +326,7 @@ export async function createGatewayServer(options = {}) {
       try {
         const body = await readJson(req, 64 * 1024);
         const { channel, secret } = await registerAgent(body);
-        const publicBase = String(options.publicUrl || `http://${host}:${port}`).replace(/\/+$/, "");
+        const publicBase = publicBaseFor(req);
         return jsonResponse(res, 200, {
           ok: true,
           deviceId: channel.channelId,

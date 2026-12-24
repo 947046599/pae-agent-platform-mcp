@@ -363,7 +363,7 @@ export async function handleGetWebContext() {
 
 export async function handleGetWorkbenchMounts() {
   if (!webLinkEnabled()) {
-    if (dataRoot()) return { ...await getWorkbench(), source: "standalone" };
+    if (dataRoot()) return { ...await getWorkbench(), source: "local_agent" };
     return {
       configured: false,
       status: "not_configured",

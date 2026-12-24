@@ -144,6 +144,13 @@ test("同一网关下两个本地 Agent 自动获得独立通道，数据与资�
   assert.equal(readyA.deviceId, initializedA.deviceId);
   assert.equal(readyB.deviceId, initializedB.deviceId);
 
+  const workbench = await linkA.client.callTool({ name: "get_workbench", arguments: {} });
+  assert.equal(workbench.isError, undefined, JSON.stringify(workbench.structuredContent));
+  assert.equal(workbench.structuredContent.url, readyA.workbenchUrl);
+  assert.equal(workbench.structuredContent.base_url, readyA.workbenchUrl);
+  const localWorkbench = await fetch(workbench.structuredContent.url);
+  assert.equal(localWorkbench.status, 200, "云网关返回的是用户电脑上的本地工作台");
+
   const [groupsA, groupsB] = await Promise.all([
     linkA.client.callTool({ name: "list_data_groups", arguments: {} }),
     linkB.client.callTool({ name: "list_data_groups", arguments: {} }),

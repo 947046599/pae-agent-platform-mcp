@@ -8,7 +8,7 @@ import { makeTempRoot, removeTempRoot, writeManifest } from "./fixtures.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 
-test("独立包内包含计算引擎、页面和技能，不读取平台源码", async () => {
+test("运行包内包含计算引擎、页面和技能，不读取平台源码", async () => {
   for (const file of [
     "runtime/kv-calculator/index.html", "runtime/vllm-model-visualize/index.html",
     "runtime/vllm-scheduler/js/engine.js", "runtime/host-analysis/js/analyzer.js",

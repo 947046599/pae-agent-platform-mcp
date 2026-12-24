@@ -89,20 +89,18 @@ http://127.0.0.1:8790/workbench
 
 所有上传和分析操作都在这台电脑上完成。
 
-## 通过云端 MCP 打开远程工作台
+## 通过云端 MCP 获取本地工作台地址
 
-当 MCP 以 Bearer 鉴权运行在服务器上时，Agent 调用 `get_workbench` 会得到：
+Agent 调用 `get_workbench` 时，云端网关会把请求路由到当前设备身份对应的本地 Agent。返回的 `url` 是这台电脑自己的本地工作台，例如：
 
 ```json
 {
-  "url": "https://pae.example.com/workbench#ticket=短期一次性票据",
-  "base_url": "https://pae.example.com/workbench"
+  "url": "http://127.0.0.1:8790/workbench",
+  "base_url": "http://127.0.0.1:8790/workbench"
 }
 ```
 
-Agent 只需要把 `url` 返回给用户或交给客户端打开。浏览器会自动用票据换取 HttpOnly 会话 Cookie，并立即从地址栏移除票据；用户不需要再次填写访问令牌，Agent 也不需要具备点击、输入等浏览器控制能力。
-
-`base_url` 仅供程序拼接 `/state`、`/upload` 等接口路径，不应作为人工打开的登录链接。
+本地工作台只监听 `127.0.0.1`，不需要登录或填写令牌。Agent 无论是否具备浏览器控制能力，都只需要把 `url` 返回给用户即可。
 
 ## 先配置 MCP、后启动 Agent
 

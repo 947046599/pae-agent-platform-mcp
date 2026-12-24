@@ -26,7 +26,7 @@ process.on("SIGINT", () => { void shutdown("SIGINT"); });
 
 createGatewayServer({
   host: value("--host", process.env.PAE_GATEWAY_HOST || "127.0.0.1"),
-  port: Number(value("--port", process.env.PAE_GATEWAY_PORT || "8788")),
+  port: Number(value("--port", process.env.PAE_GATEWAY_PORT || "8787")),
   publicUrl: value("--public-url", process.env.PAE_GATEWAY_PUBLIC_URL || ""),
   stateFile: value("--state-file", process.env.PAE_GATEWAY_STATE_FILE || ""),
 })

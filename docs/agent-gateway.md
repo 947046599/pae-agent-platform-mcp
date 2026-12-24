@@ -89,7 +89,7 @@ PAE_AGENT_READY {"deviceId":"...","mcpUrl":"https://pae.example.com/mcp","workbe
 
 ```powershell
 $env:PAE_GATEWAY_HOST = '0.0.0.0'
-$env:PAE_GATEWAY_PORT = '8788'
+$env:PAE_GATEWAY_PORT = '8787'
 $env:PAE_GATEWAY_PUBLIC_URL = 'https://pae.example.com'
 $env:PAE_GATEWAY_STATE_FILE = '/srv/pae-gateway/devices.json'
 npm run start:gateway
@@ -116,14 +116,14 @@ npm run start:gateway
 
 ```nginx
 location = /mcp {
-  proxy_pass http://127.0.0.1:8788;
+  proxy_pass http://127.0.0.1:8787;
   proxy_http_version 1.1;
   proxy_buffering off;
   proxy_read_timeout 3600s;
 }
 
 location /agent/ {
-  proxy_pass http://127.0.0.1:8788;
+  proxy_pass http://127.0.0.1:8787;
   proxy_http_version 1.1;
   proxy_buffering off;
   proxy_read_timeout 120s;

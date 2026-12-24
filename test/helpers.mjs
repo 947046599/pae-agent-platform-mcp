@@ -6,7 +6,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const MCP_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-export const BIN = path.join(MCP_ROOT, "bin", "pae-mcp-http.js");
+export const BIN = path.join(MCP_ROOT, "test", "local-server-fixture.mjs");
 export const TEST_HTTP_TOKEN = "pae-http-test";
 
 function waitForHttp(child) {

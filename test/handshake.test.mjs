@@ -3,11 +3,11 @@ import assert from "node:assert/strict";
 import { access, readFile } from "node:fs/promises";
 import { connectServer, callTool, assertNoAbsolutePath } from "./helpers.mjs";
 
-test("MCP 包只提供 Streamable HTTP 启动入口", async () => {
+test("MCP 包只提供云端网关与本地 Agent 入口", async () => {
   const pkg = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
-  assert.equal(pkg.scripts.start, "node bin/pae-mcp-http.js");
-  assert.ok(!JSON.stringify(pkg.bin ?? {}).includes("bin/pae-mcp.js"));
-  await assert.rejects(access(new URL("../bin/pae-mcp.js", import.meta.url)), { code: "ENOENT" });
+  assert.equal(pkg.scripts.start, "node bin/pae-gateway.js");
+  assert.deepEqual(Object.keys(pkg.bin).sort(), ["pae-agent", "pae-gateway"]);
+  await assert.rejects(access(new URL("../bin/pae-mcp-http.js", import.meta.url)), { code: "ENOENT" });
 });
 
 test("HTTP 客户端可握手、发现工具并完成显存估算", async () => {

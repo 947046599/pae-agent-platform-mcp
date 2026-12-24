@@ -1,14 +1,8 @@
 /**
- * http-server.js — PAE MCP 的正式远程 Streamable HTTP /mcp 服务器。
+ * http-server.js — 本地 Agent 数据面的内部 HTTP/工作台服务。
  *
- * 使用仓库已锁定的 @modelcontextprotocol/sdk 1.32.2（StreamableHTTPServerTransport），
- * 无新增依赖；/mcp 为唯一 MCP 入口。要点：
- * - 每个 HTTP 会话（initialize 建立）持有独立的 web-link 配对上下文（AsyncLocalStorage），
- *   多客户端各自配对互不串号。
- * - 强制 Bearer 鉴权（无令牌拒绝启动、恒时比较、覆盖协议所有操作），Origin 跨域默认拒绝。
- * - 内存配对为单副本：断线 / 重启后旧会话即失效，需重新 initialize 并重新配对。
- * - HTTP 外层错误按团队约定 { ok:false, error:{ code(大写), message(中文), requestId } }；
- *   MCP 协议内部错误保持标准 JSON-RPC。只结构化记录 requestId + code，不记录请求体与密钥。
+ * 用户对外只连接云端 pae-gateway；Agent 在本机回环地址启动本服务读取数据并运行分析。
+ * 保留 HTTP 会话、Origin 与请求体边界用于本地测试和内部调用，不提供独立对公部署入口。
  */
 import http from "node:http";
 import { workbenchRequest } from "./workbench-http.js";
@@ -17,9 +11,8 @@ import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/
 import { createServer as createMcpServer } from "./server.js";
 import { httpConfig, validateHttpConfig, validateStartupConfig } from "./config.js";
 import { clearWebLinkSession, newWebLinkContext, runWithWebLinkContext } from "./lib/web-link.js";
-import { createWorkbenchAuth, workbenchScope as scopeForToken } from "./workbench-auth.js";
 
-const NAME = "pae-mcp-http";
+const NAME = "pae-local-data-plane";
 export const PROTOCOL_PATH = "/mcp";
 export const HEALTH_PATH = "/healthz";
 
@@ -40,13 +33,12 @@ function sendEnvelope(res, status, code, message, requestId) {
   res.end(body);
 }
 
-function sendJson(res, status, payload, extraHeaders = {}) {
+function sendJson(res, status, payload) {
   const body = JSON.stringify(payload);
   res.writeHead(status, {
     "content-type": "application/json; charset=utf-8",
     "cache-control": "no-store",
     "content-length": Buffer.byteLength(body),
-    ...extraHeaders,
   });
   res.end(body);
 }
@@ -112,8 +104,6 @@ export async function createHttpServer(overrides = {}) {
   const config = httpConfig(overrides);
   validateHttpConfig(config);
   validateStartupConfig();
-  const workbenchAuth = createWorkbenchAuth({ secret: config.token || crypto.randomBytes(32).toString("hex") });
-  const workbenchScope = scopeForToken(config.authMode === "bearer" ? config.token : "");
 
   /** @type {Map<string, {id: string|null, transport: *, webLink: {activeSession: *, pairing: *}, lastActive: number}>} */
   const sessions = new Map();
@@ -227,12 +217,7 @@ export async function createHttpServer(overrides = {}) {
     };
     // SDK 1.32.2 的 Server 单连接限制：每个 HTTP 会话一个独立 Server 实例
     const base = process.env.PAE_MCP_PUBLIC_URL || "http://" + (config.host === "0.0.0.0" ? "127.0.0.1" : config.host) + ":" + port;
-    const workbenchUrl = base.replace(/\/$/, "") + "/workbench";
-    record.server = createMcpServer(workbenchUrl, {
-      makeWorkbenchUrl: config.authMode === "none"
-        ? () => workbenchUrl
-        : () => workbenchAuth.ticketUrl(workbenchUrl, workbenchScope),
-    });
+    record.server = createMcpServer(base.replace(/\/$/, "") + "/workbench");
     await record.server.connect(record.transport);
     await runWithWebLinkContext(record.webLink, () => record.transport.handleRequest(req, res, parsed));
   }
@@ -269,16 +254,8 @@ export async function createHttpServer(overrides = {}) {
     if (url.pathname === "/workbench" || url.pathname.startsWith("/workbench/")) {
       if (url.pathname === "/workbench/upload") req.setTimeout(120000);
       const authorized = config.authMode === "none"
-        || safeEqual(parseBearer(req.headers.authorization), config.token)
-        || workbenchAuth.sessionFromRequest(req, workbenchScope);
-      return workbenchRequest(req, res, url, {
-        config,
-        authorized,
-        workbenchAuth,
-        workbenchScope,
-        readBody,
-        sendJson,
-      });
+        || safeEqual(parseBearer(req.headers.authorization), config.token);
+      return workbenchRequest(req, res, url, { config, authorized, readBody, sendJson });
     }
     if (url.pathname !== PROTOCOL_PATH) {
       logLine(requestId, "ROUTE_NOT_FOUND", 404);
