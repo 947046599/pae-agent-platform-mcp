@@ -7,17 +7,17 @@ import { readRegisteredResource } from "./tools/model-structure.js";
 import { safeErrorMessage } from "./errors.js";
 
 function identityPath(configured) {
-  return configured || path.join(os.homedir(), ".pae-agent", "identity.json");
+  return configured || path.join(os.homedir(), ".pae-bridge", "identity.json");
 }
 
 function clientConfigPath(configured, stateFile) {
   return configured || path.join(path.dirname(stateFile), "mcp.json");
 }
 
-function agentHeaders(credential) {
+function bridgeHeaders(credential) {
   return {
-    "x-pae-agent-id": credential.deviceId,
-    "x-pae-agent-secret": credential.secret,
+    "x-pae-bridge-id": credential.deviceId,
+    "x-pae-bridge-secret": credential.secret,
     "content-type": "application/json",
   };
 }
@@ -43,7 +43,7 @@ async function saveJson(filename, value) {
 }
 
 async function registerDevice(gatewayUrl, credential, profile) {
-  const response = await fetch(gatewayUrl + "/agent/register", {
+  const response = await fetch(gatewayUrl + "/bridge/register", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
@@ -77,7 +77,7 @@ function writeConfig(mcpUrl, headers) {
   };
 }
 
-export async function initLocalAgent(options = {}) {
+export async function initLocalBridge(options = {}) {
   const gatewayUrl = String(options.gatewayUrl || "").replace(/\/+$/, "");
   if (!gatewayUrl) throw new Error("缺少网关地址");
   const stateFile = identityPath(options.stateFile);
@@ -86,14 +86,14 @@ export async function initLocalAgent(options = {}) {
     throw new Error("该设备已绑定其他网关地址；如需更换服务器，请使用新的设备身份");
   }
   const registered = await registerDevice(gatewayUrl, saved, {
-    agentName: String(options.agentName || saved?.agentName || "PAE Agent"),
+    bridgeName: String(options.bridgeName || saved?.bridgeName || "PAE Bridge"),
     workbenchUrl: saved?.workbenchUrl || "",
   });
   const credential = {
     deviceId: registered.deviceId,
     secret: registered.secret,
     gatewayUrl,
-    agentName: String(options.agentName || saved?.agentName || "PAE Agent"),
+    bridgeName: String(options.bridgeName || saved?.bridgeName || "PAE Bridge"),
     createdAt: saved?.createdAt || new Date().toISOString(),
   };
   await saveJson(stateFile, credential);
@@ -110,15 +110,15 @@ export async function initLocalAgent(options = {}) {
 
 async function postResult(gatewayUrl, credential, id, value) {
   const response = await fetch(
-    gatewayUrl + `/agent/${encodeURIComponent(credential.deviceId)}/result`,
+    gatewayUrl + `/bridge/${encodeURIComponent(credential.deviceId)}/result`,
     {
       method: "POST",
-      headers: agentHeaders(credential),
+      headers: bridgeHeaders(credential),
       body: JSON.stringify({ id, value }),
       signal: AbortSignal.timeout(30_000),
     },
   );
-  if (!response.ok) throw new Error(`Agent 回传结果失败（HTTP ${response.status}）`);
+  if (!response.ok) throw new Error(`本地数据桥回传结果失败（HTTP ${response.status}）`);
 }
 
 async function executeJob(job) {
@@ -132,12 +132,12 @@ async function executeJob(job) {
   return callTool(job.name, job.args);
 }
 
-export async function runLocalAgent(options = {}) {
+export async function runLocalBridge(options = {}) {
   const dataRoot = String(process.env.PAE_MCP_DATA_ROOT || "").trim();
-  if (!dataRoot) throw new Error("本地 Agent 必须配置 PAE_MCP_DATA_ROOT");
+  if (!dataRoot) throw new Error("本地数据桥必须配置 PAE_MCP_DATA_ROOT");
   const stateFile = identityPath(options.stateFile);
   const saved = await readCredential(stateFile);
-  if (!saved) throw new Error("未找到永久设备身份；请先运行 pae-agent init");
+  if (!saved) throw new Error("未找到永久设备身份；请先运行 pae-bridge init");
   const gatewayUrl = String(options.gatewayUrl || saved.gatewayUrl || "").replace(/\/+$/, "");
   if (!gatewayUrl) throw new Error("永久设备身份缺少网关地址");
 
@@ -145,13 +145,14 @@ export async function runLocalAgent(options = {}) {
     host: options.localHost || "127.0.0.1",
     port: options.localPort ?? 8790,
     authMode: "none",
+    mcpEnabled: false,
   });
   const localPort = localServer.port;
   const workbenchUrl = options.workbenchUrl || `http://127.0.0.1:${localPort}/workbench`;
   let registered;
   try {
     registered = await registerDevice(gatewayUrl, saved, {
-      agentName: String(options.agentName || saved.agentName || "PAE Agent"),
+      bridgeName: String(options.bridgeName || saved.bridgeName || "PAE Bridge"),
       workbenchUrl,
     });
   } catch (error) {
@@ -173,18 +174,18 @@ export async function runLocalAgent(options = {}) {
       activePoll = new AbortController();
       try {
         const response = await fetch(
-          gatewayUrl + `/agent/${encodeURIComponent(credential.deviceId)}/poll`,
+          gatewayUrl + `/bridge/${encodeURIComponent(credential.deviceId)}/poll`,
           {
-            headers: { "x-pae-agent-secret": credential.secret },
+            headers: { "x-pae-bridge-secret": credential.secret },
             signal: activePoll.signal,
           },
         );
         if (response.status === 204) continue;
-        if (!response.ok) throw new Error(`Agent 轮询失败（HTTP ${response.status}）`);
+        if (!response.ok) throw new Error(`本地数据桥轮询失败（HTTP ${response.status}）`);
         const job = await response.json();
         void executeJob(job)
           .then((value) => postResult(gatewayUrl, credential, job.id, value))
-          .catch((error) => process.stderr.write(`pae-agent job error: ${safeErrorMessage(error)}\n`));
+          .catch((error) => process.stderr.write(`pae-bridge job error: ${safeErrorMessage(error)}\n`));
       } catch {
         if (!running) break;
         await new Promise((resolve) => setTimeout(resolve, 1000));
@@ -209,6 +210,3 @@ export async function runLocalAgent(options = {}) {
   };
 }
 
-export async function startLocalAgent(options = {}) {
-  return runLocalAgent(options);
-}

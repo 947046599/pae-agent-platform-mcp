@@ -10,19 +10,19 @@ import { createGatewayServer } from "../src/gateway-server.js";
 import { MCP_ROOT } from "./helpers.mjs";
 import { makeTempRoot, removeTempRoot, writeManifest } from "./fixtures.mjs";
 
-const AGENT_BIN = path.join(MCP_ROOT, "bin", "pae-agent.js");
+const BRIDGE_BIN = path.join(MCP_ROOT, "bin", "pae-bridge.js");
 
 function waitMarker(child, marker) {
   return new Promise((resolve, reject) => {
     let output = "";
-    const timer = setTimeout(() => reject(new Error("本地 Agent 启动超时\n" + output)), 15000);
+    const timer = setTimeout(() => reject(new Error("本地数据桥启动超时\n" + output)), 15000);
     child.once("error", (error) => {
       clearTimeout(timer);
       reject(error);
     });
     child.once("close", (code) => {
       clearTimeout(timer);
-      reject(new Error("本地 Agent 提前退出，退出码 " + code + "\n" + output));
+      reject(new Error("本地数据桥提前退出，退出码 " + code + "\n" + output));
     });
     const consume = (chunk) => {
       output = (output + chunk).slice(-6000);
@@ -39,7 +39,7 @@ function waitMarker(child, marker) {
 }
 
 async function connect(url, deviceId) {
-  const client = new Client({ name: "gateway-agent-test", version: "1.0.0" });
+  const client = new Client({ name: "gateway-bridge-test", version: "1.0.0" });
   const transport = new StreamableHTTPClientTransport(new URL(url), {
     requestInit: { headers: { "x-pae-device": deviceId } },
   });
@@ -47,48 +47,48 @@ async function connect(url, deviceId) {
   return { client, transport };
 }
 
-function agentEnvironment(gatewayUrl, root, name) {
+function bridgeEnvironment(gatewayUrl, root, name) {
   return {
     ...process.env,
-    PAE_AGENT_GATEWAY_URL: gatewayUrl,
-    PAE_AGENT_NAME: name,
-    PAE_AGENT_STATE_FILE: path.join(root, ".pae-agent.json"),
-    PAE_AGENT_CLIENT_CONFIG_FILE: path.join(root, ".pae-agent-mcp.json"),
+    PAE_BRIDGE_GATEWAY_URL: gatewayUrl,
+    PAE_BRIDGE_NAME: name,
+    PAE_BRIDGE_STATE_FILE: path.join(root, ".pae-bridge.json"),
+    PAE_BRIDGE_CLIENT_CONFIG_FILE: path.join(root, ".pae-bridge-mcp.json"),
     PAE_MCP_COMMUNITY_STATE_URL: "",
   };
 }
 
-function initAgent(gatewayUrl, root, name) {
-  const child = spawn(process.execPath, [AGENT_BIN, "init"], {
+function initBridge(gatewayUrl, root, name) {
+  const child = spawn(process.execPath, [BRIDGE_BIN, "init"], {
     cwd: MCP_ROOT,
-    env: agentEnvironment(gatewayUrl, root, name),
+    env: bridgeEnvironment(gatewayUrl, root, name),
     stdio: ["ignore", "pipe", "pipe"],
   });
   return child;
 }
 
-function runAgent(gatewayUrl, dataRoot, name) {
-  const child = spawn(process.execPath, [AGENT_BIN, "run"], {
+function runBridge(gatewayUrl, dataRoot, name) {
+  const child = spawn(process.execPath, [BRIDGE_BIN, "run"], {
     cwd: MCP_ROOT,
     env: {
-      ...agentEnvironment(gatewayUrl, dataRoot, name),
+      ...bridgeEnvironment(gatewayUrl, dataRoot, name),
       PAE_MCP_DATA_ROOT: dataRoot,
-      PAE_AGENT_LOCAL_HOST: "127.0.0.1",
-      PAE_AGENT_LOCAL_PORT: "0",
+      PAE_BRIDGE_LOCAL_HOST: "127.0.0.1",
+      PAE_BRIDGE_LOCAL_PORT: "0",
     },
     stdio: ["ignore", "pipe", "pipe"],
   });
   return child;
 }
 
-async function stopAgent(child) {
+async function stopBridge(child) {
   if (!child || child.exitCode !== null || child.signalCode !== null) return;
   const closed = once(child, "close");
   child.kill();
   await closed;
 }
 
-test("同一网关下两个本地 Agent 自动获得独立通道，数据与资源互不串用", async (t) => {
+test("同一网关下两个本地数据桥自动获得独立通道，数据与资源互不串用", async (t) => {
   const rootA = await makeTempRoot();
   const rootB = await makeTempRoot();
   await writeManifest(rootA, "alpha-group", { name: "用户 A 的数据组" });
@@ -96,32 +96,32 @@ test("同一网关下两个本地 Agent 自动获得独立通道，数据与资�
   const gateway = await createGatewayServer({ host: "127.0.0.1", port: 0 });
   let initA;
   let initB;
-  let agentA;
-  let agentB;
+  let bridgeA;
+  let bridgeB;
   let linkA;
   let linkB;
   t.after(async () => {
     if (linkA) await linkA.transport.close();
     if (linkB) await linkB.transport.close();
-    await stopAgent(agentA);
-    await stopAgent(agentB);
-    await stopAgent(initA);
-    await stopAgent(initB);
+    await stopBridge(bridgeA);
+    await stopBridge(bridgeB);
+    await stopBridge(initA);
+    await stopBridge(initB);
     await gateway.close();
     await removeTempRoot(rootA);
     await removeTempRoot(rootB);
   });
 
-  initA = initAgent(gateway.baseUrl, rootA, "用户 A");
-  initB = initAgent(gateway.baseUrl, rootB, "用户 B");
+  initA = initBridge(gateway.baseUrl, rootA, "用户 A");
+  initB = initBridge(gateway.baseUrl, rootB, "用户 B");
   const [initializedA, initializedB] = await Promise.all([
-    waitMarker(initA, "PAE_AGENT_INITIALIZED "),
-    waitMarker(initB, "PAE_AGENT_INITIALIZED "),
+    waitMarker(initA, "PAE_BRIDGE_INITIALIZED "),
+    waitMarker(initB, "PAE_BRIDGE_INITIALIZED "),
   ]);
   assert.notEqual(initializedA.deviceId, initializedB.deviceId);
   assert.equal(initializedA.mcpUrl, gateway.baseUrl + "/mcp");
   assert.equal(initializedB.mcpUrl, gateway.baseUrl + "/mcp");
-  const clientConfig = JSON.parse(await fsp.readFile(path.join(rootA, ".pae-agent-mcp.json"), "utf8"));
+  const clientConfig = JSON.parse(await fsp.readFile(path.join(rootA, ".pae-bridge-mcp.json"), "utf8"));
   assert.equal(clientConfig.mcpServers.pae.url, initializedA.mcpUrl);
   assert.equal(clientConfig.mcpServers.pae.headers["X-PAE-Device"], initializedA.deviceId);
 
@@ -133,13 +133,13 @@ test("同一网关下两个本地 Agent 自动获得独立通道，数据与资�
 
   const offline = await linkA.client.callTool({ name: "list_data_groups", arguments: {} });
   assert.equal(offline.isError, true);
-  assert.equal(offline.structuredContent.error.code, "agent_offline");
+  assert.equal(offline.structuredContent.error.code, "bridge_offline");
 
-  agentA = runAgent(gateway.baseUrl, rootA, "用户 A");
-  agentB = runAgent(gateway.baseUrl, rootB, "用户 B");
+  bridgeA = runBridge(gateway.baseUrl, rootA, "用户 A");
+  bridgeB = runBridge(gateway.baseUrl, rootB, "用户 B");
   const [readyA, readyB] = await Promise.all([
-    waitMarker(agentA, "PAE_AGENT_READY "),
-    waitMarker(agentB, "PAE_AGENT_READY "),
+    waitMarker(bridgeA, "PAE_BRIDGE_READY "),
+    waitMarker(bridgeB, "PAE_BRIDGE_READY "),
   ]);
   assert.equal(readyA.deviceId, initializedA.deviceId);
   assert.equal(readyB.deviceId, initializedB.deviceId);
@@ -150,6 +150,10 @@ test("同一网关下两个本地 Agent 自动获得独立通道，数据与资�
   assert.equal(workbench.structuredContent.base_url, readyA.workbenchUrl);
   const localWorkbench = await fetch(workbench.structuredContent.url);
   assert.equal(localWorkbench.status, 200, "云网关返回的是用户电脑上的本地工作台");
+  const blockedLocalMcp = await fetch(new URL("/mcp", readyA.workbenchUrl));
+  assert.equal(blockedLocalMcp.status, 404, "本地数据桥不能提供 MCP 入口");
+  const localHealth = await fetch(new URL("/healthz", readyA.workbenchUrl)).then((response) => response.json());
+  assert.equal(localHealth.endpoint, null, "本地数据桥健康检查不应声明 MCP 端点");
 
   const [groupsA, groupsB] = await Promise.all([
     linkA.client.callTool({ name: "list_data_groups", arguments: {} }),
@@ -180,10 +184,10 @@ test("同一网关下两个本地 Agent 自动获得独立通道，数据与资�
 
   await linkA.transport.close();
   linkA = null;
-  await stopAgent(agentA);
-  agentA = runAgent(gateway.baseUrl, rootA, "用户 A");
-  const restarted = await waitMarker(agentA, "PAE_AGENT_READY ");
-  assert.equal(restarted.deviceId, readyA.deviceId, "Agent 重启后应沿用原设备身份");
+  await stopBridge(bridgeA);
+  bridgeA = runBridge(gateway.baseUrl, rootA, "用户 A");
+  const restarted = await waitMarker(bridgeA, "PAE_BRIDGE_READY ");
+  assert.equal(restarted.deviceId, readyA.deviceId, "数据桥重启后应沿用原设备身份");
   linkA = await connect(initializedA.mcpUrl, initializedA.deviceId);
   const afterRestart = await linkA.client.callTool({ name: "list_data_groups", arguments: {} });
   assert.deepEqual(afterRestart.structuredContent.groups.map((group) => group.group), ["alpha-group"]);
@@ -200,30 +204,30 @@ test("同一网关下两个本地 Agent 自动获得独立通道，数据与资�
   assert.equal(missingDevice.status, 401);
 });
 
-test("网关重启后保留永久设备身份，本地 Agent 不需要重新配置", async (t) => {
+test("网关重启后保留永久设备身份，本地数据桥不需要重新配置", async (t) => {
   const root = await makeTempRoot();
   const stateFile = path.join(root, "gateway-channels.json");
   let gateway = await createGatewayServer({ host: "127.0.0.1", port: 0, stateFile });
   let initializer;
-  let agent;
+  let bridge;
   t.after(async () => {
-    await stopAgent(agent);
-    await stopAgent(initializer);
+    await stopBridge(bridge);
+    await stopBridge(initializer);
     await gateway.close();
     await removeTempRoot(root);
   });
 
-  initializer = initAgent(gateway.baseUrl, root, "持久通道用户");
-  const first = await waitMarker(initializer, "PAE_AGENT_INITIALIZED ");
-  agent = runAgent(gateway.baseUrl, root, "持久通道用户");
-  const firstRun = await waitMarker(agent, "PAE_AGENT_READY ");
+  initializer = initBridge(gateway.baseUrl, root, "持久通道用户");
+  const first = await waitMarker(initializer, "PAE_BRIDGE_INITIALIZED ");
+  bridge = runBridge(gateway.baseUrl, root, "持久通道用户");
+  const firstRun = await waitMarker(bridge, "PAE_BRIDGE_READY ");
   assert.equal(firstRun.deviceId, first.deviceId);
-  await stopAgent(agent);
+  await stopBridge(bridge);
   await gateway.close();
 
   gateway = await createGatewayServer({ host: "127.0.0.1", port: 0, stateFile });
-  agent = runAgent(gateway.baseUrl, root, "持久通道用户");
-  const second = await waitMarker(agent, "PAE_AGENT_READY ");
+  bridge = runBridge(gateway.baseUrl, root, "持久通道用户");
+  const second = await waitMarker(bridge, "PAE_BRIDGE_READY ");
   assert.equal(second.deviceId, first.deviceId);
   assert.equal(second.mcpUrl, gateway.baseUrl + "/mcp");
 });

@@ -3,10 +3,10 @@ import assert from "node:assert/strict";
 import { access, readFile } from "node:fs/promises";
 import { connectServer, callTool, assertNoAbsolutePath } from "./helpers.mjs";
 
-test("MCP 包只提供云端网关与本地 Agent 入口", async () => {
+test("MCP 包只提供云端网关与本地数据桥入口", async () => {
   const pkg = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
   assert.equal(pkg.scripts.start, "node bin/pae-gateway.js");
-  assert.deepEqual(Object.keys(pkg.bin).sort(), ["pae-agent", "pae-gateway"]);
+  assert.deepEqual(Object.keys(pkg.bin).sort(), ["pae-bridge", "pae-gateway"]);
   await assert.rejects(access(new URL("../bin/pae-mcp-http.js", import.meta.url)), { code: "ENOENT" });
 });
 

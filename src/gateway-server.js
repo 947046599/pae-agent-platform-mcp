@@ -11,7 +11,7 @@ import {
   isPublicTool,
   isRelayedResource,
   newChannelCredential,
-} from "./agent-protocol.js";
+} from "./bridge-protocol.js";
 import { ToolError, safeErrorMessage } from "./errors.js";
 import { clearWebLinkSession, newWebLinkContext, runWithWebLinkContext } from "./lib/web-link.js";
 import { callTool, createServer as createMcpServer } from "./server.js";
@@ -51,8 +51,8 @@ async function readJson(req, limit) {
   }
 }
 
-function agentAuth(req, channel) {
-  return channelSecretMatches(channel.secretHash, req.headers["x-pae-agent-secret"]);
+function bridgeAuth(req, channel) {
+  return channelSecretMatches(channel.secretHash, req.headers["x-pae-bridge-secret"]);
 }
 
 function closeWaiter(waiter) {
@@ -76,6 +76,7 @@ export async function createGatewayServer(options = {}) {
         if (!channelIdValid(item.channelId) || typeof item.secretHash !== "string") continue;
         channels.set(item.channelId, {
           ...item,
+          bridgeName: String(item.bridgeName || item.agentName || "PAE Bridge"),
           waiters: [],
           queue: [],
           jobs: new Map(),
@@ -96,7 +97,7 @@ export async function createGatewayServer(options = {}) {
       channels: [...channels.values()].map((channel) => ({
         channelId: channel.channelId,
         secretHash: channel.secretHash,
-        agentName: channel.agentName,
+        bridgeName: channel.bridgeName,
         workbenchUrl: channel.workbenchUrl,
         createdAt: channel.createdAt,
         updatedAt: channel.updatedAt,
@@ -106,16 +107,16 @@ export async function createGatewayServer(options = {}) {
     await fsp.rename(temporary, stateFile);
   }
 
-  async function registerAgent(body) {
+  async function registerBridge(body) {
     let channel;
     const requestedDeviceId = String(body.deviceId || body.channelId || "");
     if (requestedDeviceId) {
       if (!channelIdValid(requestedDeviceId)) throw new ToolError("invalid_channel", "设备标识不合法");
       channel = channels.get(requestedDeviceId);
       if (!channel || !channelSecretMatches(channel.secretHash, body.secret)) {
-        throw new ToolError("invalid_channel_credentials", "本地 Agent 凭证无效");
+        throw new ToolError("invalid_channel_credentials", "本地数据桥凭证无效");
       }
-      channel.agentName = String(body.agentName || channel.agentName || "PAE Agent").slice(0, 80);
+      channel.bridgeName = String(body.bridgeName || channel.bridgeName || "PAE Bridge").slice(0, 80);
       channel.workbenchUrl = String(body.workbenchUrl || channel.workbenchUrl || "");
       channel.updatedAt = new Date().toISOString();
       await saveState();
@@ -125,7 +126,7 @@ export async function createGatewayServer(options = {}) {
     channel = {
       channelId: credential.channelId,
       secretHash: hashChannelSecret(credential.secret),
-      agentName: String(body.agentName || "PAE Agent").slice(0, 80),
+      bridgeName: String(body.bridgeName || "PAE Bridge").slice(0, 80),
       workbenchUrl: String(body.workbenchUrl || ""),
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
@@ -155,7 +156,7 @@ export async function createGatewayServer(options = {}) {
         channel.jobs.delete(record.id);
         const index = channel.queue.findIndex((item) => item.id === record.id);
         if (index >= 0) channel.queue.splice(index, 1);
-        reject(new ToolError("agent_timeout", "本地 Agent 未在等待时间内返回结果"));
+        reject(new ToolError("bridge_timeout", "本地数据桥未在等待时间内返回结果"));
       }, timeoutMs);
       channel.jobs.set(record.id, record);
       channel.queue.push({ ...job });
@@ -163,7 +164,7 @@ export async function createGatewayServer(options = {}) {
     });
   }
 
-  function agentOnline(channel) {
+  function bridgeOnline(channel) {
     return channel.waiters.length > 0 || Date.now() - channel.lastSeen <= pollTimeoutMs * 2;
   }
 
@@ -178,8 +179,8 @@ export async function createGatewayServer(options = {}) {
   async function dispatchTool(channelId, name, args) {
     const channel = channels.get(channelId);
     if (!channel) return { isError: true, result: { ok: false, error: { code: "unknown_channel", message: "通道不存在" } } };
-    if (!agentOnline(channel)) {
-      return { isError: true, result: { ok: false, error: { code: "agent_offline", message: "该用户的本地 Agent 当前不在线" } } };
+    if (!bridgeOnline(channel)) {
+      return { isError: true, result: { ok: false, error: { code: "bridge_offline", message: "该用户的本地数据桥当前不在线" } } };
     }
     try {
       return await queueJob(channel, {
@@ -189,14 +190,14 @@ export async function createGatewayServer(options = {}) {
         args: args && typeof args === "object" ? args : {},
       }, callTimeoutMs);
     } catch (error) {
-      return { isError: true, result: { ok: false, error: { code: error.code || "agent_error", message: safeErrorMessage(error) } } };
+      return { isError: true, result: { ok: false, error: { code: error.code || "bridge_error", message: safeErrorMessage(error) } } };
     }
   }
 
   async function dispatchResource(channelId, uri) {
     const channel = channels.get(channelId);
     if (!channel) throw new McpError(ErrorCode.InvalidParams, "通道不存在");
-    if (!agentOnline(channel)) throw new McpError(ErrorCode.InternalError, "该用户的本地 Agent 当前不在线");
+    if (!bridgeOnline(channel)) throw new McpError(ErrorCode.InternalError, "该用户的本地数据桥当前不在线");
     try {
       const value = await queueJob(channel, {
         id: crypto.randomUUID(),
@@ -210,9 +211,9 @@ export async function createGatewayServer(options = {}) {
     }
   }
 
-  async function agentPoll(req, res, channelId) {
+  async function bridgePoll(req, res, channelId) {
     const channel = channels.get(channelId);
-    if (!channel || !agentAuth(req, channel)) return jsonResponse(res, 401, { ok: false, message: "Agent 凭证无效" });
+    if (!channel || !bridgeAuth(req, channel)) return jsonResponse(res, 401, { ok: false, message: "数据桥凭证无效" });
     channel.lastSeen = Date.now();
     if (channel.queue.length) return jsonResponse(res, 200, channel.queue.shift());
     const waiter = { res, timer: null };
@@ -230,9 +231,9 @@ export async function createGatewayServer(options = {}) {
     flushChannel(channel);
   }
 
-  async function agentResult(req, res, channelId) {
+  async function bridgeResult(req, res, channelId) {
     const channel = channels.get(channelId);
-    if (!channel || !agentAuth(req, channel)) return jsonResponse(res, 401, { ok: false, message: "Agent 凭证无效" });
+    if (!channel || !bridgeAuth(req, channel)) return jsonResponse(res, 401, { ok: false, message: "数据桥凭证无效" });
     let body;
     try {
       body = await readJson(req, 64 * 1024 * 1024);
@@ -318,14 +319,14 @@ export async function createGatewayServer(options = {}) {
         ok: true,
         status: "ok",
         channels: channels.size,
-        onlineAgents: [...channels.values()].filter(agentOnline).length,
+        onlineBridges: [...channels.values()].filter(bridgeOnline).length,
         sessions: sessions.size,
       });
     }
-    if (url.pathname === "/agent/register" && req.method === "POST") {
+    if (url.pathname === "/bridge/register" && req.method === "POST") {
       try {
         const body = await readJson(req, 64 * 1024);
-        const { channel, secret } = await registerAgent(body);
+        const { channel, secret } = await registerBridge(body);
         const publicBase = publicBaseFor(req);
         return jsonResponse(res, 200, {
           ok: true,
@@ -342,10 +343,10 @@ export async function createGatewayServer(options = {}) {
         });
       }
     }
-    const agentMatch = /^\/agent\/([^/]+)\/(poll|result)$/.exec(url.pathname);
-    if (agentMatch) {
-      if (agentMatch[2] === "poll" && req.method === "GET") return agentPoll(req, res, agentMatch[1]);
-      if (agentMatch[2] === "result" && req.method === "POST") return agentResult(req, res, agentMatch[1]);
+    const bridgeMatch = /^\/bridge\/([^/]+)\/(poll|result)$/.exec(url.pathname);
+    if (bridgeMatch) {
+      if (bridgeMatch[2] === "poll" && req.method === "GET") return bridgePoll(req, res, bridgeMatch[1]);
+      if (bridgeMatch[2] === "result" && req.method === "POST") return bridgeResult(req, res, bridgeMatch[1]);
     }
     if (url.pathname === "/mcp" && ["GET", "POST", "DELETE"].includes(req.method)) {
       return handleMcp(req, res, String(req.headers["x-pae-device"] || "").trim());

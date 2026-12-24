@@ -1,7 +1,7 @@
 /**
- * http-server.js — 本地 Agent 数据面的内部 HTTP/工作台服务。
+ * http-server.js — 本地数据桥的内部 HTTP/工作台服务。
  *
- * 用户对外只连接云端 pae-gateway；Agent 在本机回环地址启动本服务读取数据并运行分析。
+ * 用户对外只连接云端 pae-gateway；数据桥在本机回环地址启动本服务读取数据并运行分析。
  * 保留 HTTP 会话、Origin 与请求体边界用于本地测试和内部调用，不提供独立对公部署入口。
  */
 import http from "node:http";
@@ -247,7 +247,7 @@ export async function createHttpServer(overrides = {}) {
         status: "ok",
         sessions: sessions.size,
         uptime_s: Math.floor((Date.now() - startedAt) / 1000),
-        endpoint: PROTOCOL_PATH,
+        endpoint: config.mcpEnabled === false ? null : PROTOCOL_PATH,
       });
       return;
     }
@@ -260,6 +260,11 @@ export async function createHttpServer(overrides = {}) {
     if (url.pathname !== PROTOCOL_PATH) {
       logLine(requestId, "ROUTE_NOT_FOUND", 404);
       sendEnvelope(res, 404, "ROUTE_NOT_FOUND", "未找到该路由；MCP 端点为 /mcp，健康检查为 /healthz", requestId);
+      return;
+    }
+    if (config.mcpEnabled === false) {
+      logLine(requestId, "ROUTE_NOT_FOUND", 404);
+      sendEnvelope(res, 404, "ROUTE_NOT_FOUND", "本地数据桥不提供 MCP 接口；请连接云端 MCP 网关", requestId);
       return;
     }
     if (!originAllowed(req.headers.origin, config.allowedOrigins)) {

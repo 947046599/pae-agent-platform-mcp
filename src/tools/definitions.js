@@ -25,7 +25,7 @@ const register = (tool) => tools.push(tool);
 
 register({
   name: "get_workbench",
-  description: "打开独立工作台，返回当前组及各组挂载文件，以及用户电脑上的本地 Agent 工作台链接。所有用户使用相同云端 MCP 地址，本地工作台位于各自的 127.0.0.1，不需要登录或填写访问令牌。",
+  description: "打开独立工作台，返回当前组及各组挂载文件，以及用户电脑上的本地数据桥工作台链接。所有用户使用相同云端 MCP 地址，本地工作台位于各自的 127.0.0.1，不需要登录或填写访问令牌。",
   inputSchema: object({}),
 });
 register({

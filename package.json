@@ -6,12 +6,12 @@
   "type": "module",
   "bin": {
     "pae-gateway": "bin/pae-gateway.js",
-    "pae-agent": "bin/pae-agent.js"
+    "pae-bridge": "bin/pae-bridge.js"
   },
   "scripts": {
     "start": "node bin/pae-gateway.js",
     "start:gateway": "node bin/pae-gateway.js",
-    "start:agent": "node bin/pae-agent.js",
+    "start:bridge": "node bin/pae-bridge.js",
     "test": "node --test test/*.test.mjs",
     "test:data-plane": "node --test test/http.test.mjs",
     "test:web-memory": "node --test test/web-memory.test.mjs",
