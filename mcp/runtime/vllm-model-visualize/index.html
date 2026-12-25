@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="zh-CN" class="pae-theme-light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>模型结构分析</title>
+<script>
+(function () {
+  function apply(theme) {
+    var dark = theme === 'dark';
+    var root = document.documentElement;
+    root.classList.remove('pae-theme-light', 'pae-theme-dark');
+    root.classList.add(dark ? 'pae-theme-dark' : 'pae-theme-light');
+    root.classList.toggle('dark', dark);
+  }
+  try {
+    var q = location.search || '';
+    if (/(?:\?|&)embed=1(?:&|$)/.test(q) || window !== window.top) {
+      document.documentElement.classList.add('pae-embed');
+    }
+    var theme = 'light';
+    var m = /(?:\?|&)theme=(dark|light)(?:&|$)/.exec(q);
+    if (m) theme = m[1];
+    else if (localStorage.getItem('paeTheme') === 'dark') theme = 'dark';
+    apply(theme);
+  } catch (e) {
+    document.documentElement.classList.add('pae-theme-light');
+  }
+  window.addEventListener('message', function (e) {
+    var d = e.data;
+    if (!d || d.type !== 'pae-theme') return;
+    apply(d.theme === 'dark' ? 'dark' : 'light');
+  });
+})();
+</script>
+<link rel="stylesheet" href="visualize.css">
+</head>
+<body>
+<div class="app">
+  <header class="bar">
+    <label><span>模型</span><select id="modelSel"></select></label>
+    <label><span>版本</span><select id="verSel"></select></label>
+  </header>
+  <div class="work">
+    <main id="stage" class="stage"></main>
+    <aside id="side" class="side"></aside>
+  </div>
+</div>
+<script src="vendor/x6.js"></script>
+<script src="models/glm52.js"></script>
+<script src="models/deepseek_v4.js"></script>
+<script src="models/deepseek_v41.js"></script>
+<script src="models/qwen3_5_397B.js"></script>
+<script src="models/qwen3_8_2.4T.js"></script>
+<script src="models/qwen3_x_27B.js"></script>
+<script src="models/qwen3_x_35b.js"></script>
+<script src="models/qwen3_8_flash_next.js"></script>
+<script src="visualize.js"></script>
+</body>
+</html>

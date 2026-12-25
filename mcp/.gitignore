@@ -1,0 +1,7 @@
+node_modules/
+data/
+.env
+.env.*
+*.log
+/test/fixtures/*
+!/test/fixtures/sample.ftrace

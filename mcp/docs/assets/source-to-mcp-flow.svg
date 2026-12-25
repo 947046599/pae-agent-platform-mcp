@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="330" viewBox="0 0 1200 330" role="img" aria-labelledby="title desc">
+  <title id="title">从原平台源码到 MCP 的改造路径</title>
+  <desc id="desc">原平台浏览器能力经过抽取适配、MCP 封装和联机改造，形成云端网关与本地数据桥</desc>
+  <defs>
+    <linearGradient id="step1" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#eef3ff"/>
+      <stop offset="1" stop-color="#ffffff"/>
+    </linearGradient>
+    <linearGradient id="step2" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#edf8f6"/>
+      <stop offset="1" stop-color="#ffffff"/>
+    </linearGradient>
+    <linearGradient id="step3" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f3efff"/>
+      <stop offset="1" stop-color="#ffffff"/>
+    </linearGradient>
+    <linearGradient id="step4" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fff6e6"/>
+      <stop offset="1" stop-color="#ffffff"/>
+    </linearGradient>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#73819a"/>
+    </marker>
+  </defs>
+  <rect width="1200" height="330" rx="24" fill="#f8fbff"/>
+  <text x="48" y="50" fill="#172033" font-family="Microsoft YaHei, PingFang SC, Segoe UI, sans-serif" font-size="24" font-weight="700">从原平台源码到 MCP 的改造路径</text>
+  <text x="48" y="78" fill="#68758b" font-family="Microsoft YaHei, PingFang SC, Segoe UI, sans-serif" font-size="15">复用核心计算逻辑，重做协议层、数据层与部署形态</text>
+
+  <g font-family="Microsoft YaHei, PingFang SC, Segoe UI, sans-serif">
+    <rect x="48" y="108" width="240" height="168" rx="18" fill="url(#step1)" stroke="#c6d5fb" stroke-width="1.5"/>
+    <rect x="68" y="128" width="46" height="28" rx="14" fill="#2457d6"/>
+    <text x="91" y="147" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="700">01</text>
+    <text x="68" y="187" fill="#172033" font-size="18" font-weight="700">原平台浏览器端</text>
+    <text x="68" y="217" fill="#5d6980" font-size="14">前端 JS 计算引擎</text>
+    <text x="68" y="240" fill="#5d6980" font-size="14">IndexedDB · 页面状态</text>
+
+    <rect x="336" y="108" width="240" height="168" rx="18" fill="url(#step2)" stroke="#bfe3de" stroke-width="1.5"/>
+    <rect x="356" y="128" width="46" height="28" rx="14" fill="#0d7a78"/>
+    <text x="379" y="147" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="700">02</text>
+    <text x="356" y="187" fill="#172033" font-size="18" font-weight="700">抽取与适配</text>
+    <text x="356" y="217" fill="#5d6980" font-size="14">去掉 DOM / iframe 依赖</text>
+    <text x="356" y="240" fill="#5d6980" font-size="14">Node 环境运行核心代码</text>
+
+    <rect x="624" y="108" width="240" height="168" rx="18" fill="url(#step3)" stroke="#d8cbff" stroke-width="1.5"/>
+    <rect x="644" y="128" width="46" height="28" rx="14" fill="#6842b8"/>
+    <text x="667" y="147" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="700">03</text>
+    <text x="644" y="187" fill="#172033" font-size="18" font-weight="700">MCP 封装</text>
+    <text x="644" y="217" fill="#5d6980" font-size="14">工具 · 资源 · 工作台</text>
+    <text x="644" y="240" fill="#5d6980" font-size="14">参数校验与协议适配</text>
+
+    <rect x="912" y="108" width="240" height="168" rx="18" fill="url(#step4)" stroke="#efdcaf" stroke-width="1.5"/>
+    <rect x="932" y="128" width="46" height="28" rx="14" fill="#a45b08"/>
+    <text x="955" y="147" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="700">04</text>
+    <text x="932" y="187" fill="#172033" font-size="18" font-weight="700">联机化改造</text>
+    <text x="932" y="217" fill="#5d6980" font-size="14">云端统一网关</text>
+    <text x="932" y="240" fill="#5d6980" font-size="14">用户电脑本地数据桥</text>
+  </g>
+
+  <line x1="292" y1="192" x2="328" y2="192" stroke="#73819a" stroke-width="2" marker-end="url(#arrow)"/>
+  <line x1="580" y1="192" x2="616" y2="192" stroke="#73819a" stroke-width="2" marker-end="url(#arrow)"/>
+  <line x1="868" y1="192" x2="904" y2="192" stroke="#73819a" stroke-width="2" marker-end="url(#arrow)"/>
+</svg>

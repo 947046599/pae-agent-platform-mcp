@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="560" viewBox="0 0 1200 560" role="img" aria-labelledby="title desc">
+  <title id="title">不同用户设备的数据隔离模型</title>
+  <desc id="desc">所有设备连接同一个云端 MCP 地址，但网关根据永久设备身份路由到各自的本地数据桥，跨设备访问被拒绝</desc>
+  <defs>
+    <linearGradient id="gatewayBg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2457d6"/>
+      <stop offset="1" stop-color="#163c9e"/>
+    </linearGradient>
+    <linearGradient id="userA" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f1f5ff"/>
+      <stop offset="1" stop-color="#ffffff"/>
+    </linearGradient>
+    <linearGradient id="userB" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#effaf8"/>
+      <stop offset="1" stop-color="#ffffff"/>
+    </linearGradient>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#73819a"/>
+    </marker>
+  </defs>
+  <rect width="1200" height="560" rx="24" fill="#f8fbff"/>
+  <text x="48" y="50" fill="#172033" font-family="Microsoft YaHei, PingFang SC, Segoe UI, sans-serif" font-size="24" font-weight="700">不同用户设备的数据隔离模型</text>
+  <text x="48" y="78" fill="#68758b" font-family="Microsoft YaHei, PingFang SC, Segoe UI, sans-serif" font-size="15">同一个 MCP 地址，不同的永久设备身份，各自的数据只在本机</text>
+
+  <rect x="400" y="110" width="400" height="108" rx="22" fill="url(#gatewayBg)"/>
+  <text x="600" y="151" text-anchor="middle" fill="#ffffff" font-family="Microsoft YaHei, PingFang SC, Segoe UI, sans-serif" font-size="21" font-weight="700">云端 pae-gateway</text>
+  <text x="600" y="180" text-anchor="middle" fill="#ffffff" fill-opacity="0.82" font-family="Microsoft YaHei, PingFang SC, Segoe UI, sans-serif" font-size="14">统一入口 /mcp · 按固定设备身份路由</text>
+
+  <path d="M 280 294 C 350 260, 430 232, 500 218" fill="none" stroke="#73819a" stroke-width="2" marker-end="url(#arrow)"/>
+  <path d="M 920 294 C 850 260, 770 232, 700 218" fill="none" stroke="#73819a" stroke-width="2" marker-end="url(#arrow)"/>
+  <rect x="172" y="210" width="164" height="30" rx="15" fill="#ffffff" stroke="#d7dfec"/>
+  <text x="254" y="230" text-anchor="middle" fill="#4e5f78" font-family="Microsoft YaHei, PingFang SC, Segoe UI, sans-serif" font-size="12">X-PAE-Device: A</text>
+  <rect x="864" y="210" width="164" height="30" rx="15" fill="#ffffff" stroke="#d7dfec"/>
+  <text x="946" y="230" text-anchor="middle" fill="#4e5f78" font-family="Microsoft YaHei, PingFang SC, Segoe UI, sans-serif" font-size="12">X-PAE-Device: B</text>
+
+  <rect x="56" y="294" width="364" height="198" rx="20" fill="url(#userA)" stroke="#c6d5fb" stroke-width="1.5"/>
+  <rect x="82" y="318" width="86" height="30" rx="15" fill="#2457d6"/>
+  <text x="125" y="338" text-anchor="middle" fill="#ffffff" font-family="Microsoft YaHei, PingFang SC, Segoe UI, sans-serif" font-size="12" font-weight="700">设备 A</text>
+  <text x="82" y="381" fill="#172033" font-family="Microsoft YaHei, PingFang SC, Segoe UI, sans-serif" font-size="18" font-weight="700">用户电脑 A · pae-bridge</text>
+  <text x="82" y="413" fill="#5d6980" font-family="Microsoft YaHei, PingFang SC, Segoe UI, sans-serif" font-size="14">数据根：A 电脑上的独立目录</text>
+  <text x="82" y="440" fill="#5d6980" font-family="Microsoft YaHei, PingFang SC, Segoe UI, sans-serif" font-size="14">数据组：w、分析结果、工作台状态</text>
+  <text x="82" y="467" fill="#2457d6" font-family="Microsoft YaHei, PingFang SC, Segoe UI, sans-serif" font-size="13" font-weight="700">仅设备 A 可访问</text>
+
+  <rect x="780" y="294" width="364" height="198" rx="20" fill="url(#userB)" stroke="#bfe3de" stroke-width="1.5"/>
+  <rect x="806" y="318" width="86" height="30" rx="15" fill="#0d7a78"/>
+  <text x="849" y="338" text-anchor="middle" fill="#ffffff" font-family="Microsoft YaHei, PingFang SC, Segoe UI, sans-serif" font-size="12" font-weight="700">设备 B</text>
+  <text x="806" y="381" fill="#172033" font-family="Microsoft YaHei, PingFang SC, Segoe UI, sans-serif" font-size="18" font-weight="700">用户电脑 B · pae-bridge</text>
+  <text x="806" y="413" fill="#5d6980" font-family="Microsoft YaHei, PingFang SC, Segoe UI, sans-serif" font-size="14">数据根：B 电脑上的独立目录</text>
+  <text x="806" y="440" fill="#5d6980" font-family="Microsoft YaHei, PingFang SC, Segoe UI, sans-serif" font-size="14">数据组：同名也互不共享</text>
+  <text x="806" y="467" fill="#0d7a78" font-family="Microsoft YaHei, PingFang SC, Segoe UI, sans-serif" font-size="13" font-weight="700">仅设备 B 可访问</text>
+
+  <line x1="460" y1="388" x2="740" y2="388" stroke="#c44a4a" stroke-width="2" stroke-dasharray="7 7"/>
+  <rect x="496" y="360" width="208" height="56" rx="28" fill="#fff4f4" stroke="#efc1c1"/>
+  <text x="600" y="384" text-anchor="middle" fill="#a93e3e" font-family="Microsoft YaHei, PingFang SC, Segoe UI, sans-serif" font-size="14" font-weight="700">跨设备访问：拒绝</text>
+  <text x="600" y="404" text-anchor="middle" fill="#b86868" font-family="Microsoft YaHei, PingFang SC, Segoe UI, sans-serif" font-size="11">MCP 会话不能切换设备</text>
+
+  <text x="600" y="530" text-anchor="middle" fill="#68758b" font-family="Microsoft YaHei, PingFang SC, Segoe UI, sans-serif" font-size="14">云端不读取用户目录，不保存 Profiling、日志、trace、数据组或分析结果</text>
+</svg>

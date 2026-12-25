@@ -1,0 +1,501 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PAE · 工作台</title>
+<style>
+:root{--bg0:#fff;--bg1:#f8fafc;--bd:#dbe3ee;--bd2:#c9d4e3;--fg:#1e293b;--fg2:#475569;--fg3:#64748b;--heading:#0f172a;--acc:#2563eb;--bad:#be334a}
+/*GROUPS*/
+[hidden]{display:none!important}.home-groups-track .home-group-add{font-size:18px}
+#output{max-height:calc(100vh - 64px);overflow:auto}.report{padding:28px;max-width:1100px;margin:auto}
+.report details{padding:12px;border:1px solid var(--bd);border-radius:10px}.report summary{font-weight:600}
+.report dl{display:grid;grid-template-columns:minmax(110px,30%) 1fr;gap:8px;overflow-wrap:anywhere}.report dd{margin:0;color:#1556b2}
+#controls{display:grid;gap:6px}#issue{color:var(--bad)}
+*{box-sizing:border-box}body{margin:0;color:var(--fg);font:14px/1.6 system-ui,"Microsoft YaHei";background:#f5f7fb}
+header,.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header{padding:12px 4vw;background:white;border-bottom:1px solid var(--bd);position:sticky;top:0;z-index:1}
+strong{color:#087962;letter-spacing:2px}header b{margin-right:auto}main{max-width:1320px;margin:0 auto;padding:34px 4vw}
+h1{font-size:28px;margin:0}p,small{color:var(--fg3);margin:5px 0 16px}h2{font-size:18px}
+button,input,select{font:inherit;border:1px solid var(--bd2);border-radius:9px;background:white;color:var(--fg);padding:8px 13px;min-width:0}
+button{cursor:pointer}button:hover{border-color:var(--acc);color:var(--acc)}button:disabled{opacity:.5;cursor:not-allowed}.primary,.primary:hover{background:#185dd7;color:white;border-color:#185dd7}
+.home-groups-track{padding:3px 3px 12px}.home-group-card{background:white}.home-group-card.is-on{background:#f7faff}
+.home-group-card-head h2{font-size:16px}.home-group-source b{width:7em}.home-group-source button{color:#b13644}
+.actions{display:flex;gap:6px;margin-top:14px}.actions button{padding:5px 10px;font-size:13px}.actions button:first-child{margin-right:auto}
+#tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(194px,1fr));gap:14px}
+#tiles button{display:flex;flex-direction:column;align-items:start;text-align:left;padding:19px;border-radius:14px;gap:7px}
+#tiles span{font-size:17px;font-weight:650}#tiles small{margin:0}#tiles i{color:#1665ce;font-style:normal;font-weight:600}
+dialog{border:1px solid var(--bd);border-radius:16px;width:min(450px,94vw);padding:24px;color:var(--fg)}
+dialog::backdrop{background:#101b324a}form{display:grid;gap:12px}label{display:grid;gap:6px}
+#notice{color:var(--bad);white-space:pre-wrap}#active{color:#087962}#viewer{background:white;position:fixed;inset:0;z-index:3}
+iframe{border:0;width:100%;height:calc(100vh - 68px)}pre{padding:18px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:80vh;overflow:auto}
+#progress{color:#2563eb}details{margin:14px 0}summary{cursor:pointer}#archived button{margin:6px}#login{max-width:420px}
+@media(max-width:540px){.home-group-card,.home-group-add{width:82vw;flex-basis:82vw}#tiles{grid-template-columns:1fr 1fr}main{padding-top:18px}}
+
+dialog.sources{width:min(570px,95vw);padding:20px;max-height:92vh}
+.sources h2{margin:0}.sources #controls{gap:9px}.sources p{margin:0;font-size:13px}
+.sources .row{justify-content:flex-end}.sources #issue:empty{display:none}
+.source-card{display:grid;grid-template-columns:1fr auto;text-align:left;gap:4px 12px;padding:11px 14px;background:#f8faff;border:1px solid #d7e1f1;border-radius:12px}
+.source-card:not(:disabled):is(:hover,:focus-visible){background:#edf4ff;border-color:#6598ee}
+.source-card:disabled,.source-options button:disabled{opacity:1;background:#f2f5f8;border-color:#dbe3ee;color:#475569}
+.source-card b{font-size:15px}.source-card small{grid-column:1/-1;margin:0;line-height:1.5;color:#43546c}
+.source-card span{font-size:12px;font-weight:600;color:#2457aa;align-self:center}
+.source-card:disabled span{color:#087962}
+.source-options{display:flex;flex-wrap:wrap;gap:6px}.source-options button[aria-pressed=true]{color:#174dba;background:#edf4ff;border-color:#6797ef}
+.sources input[type=file]{max-width:100%;padding:16px;background:#f8faff;border:1px dashed #88a7d4}
+.sources input::file-selector-button{margin-right:12px;padding:8px 12px;border:0;border-radius:7px;color:white;background:#185dd7;cursor:pointer}
+.sources #issue{overflow-wrap:anywhere}.sources h2,.sources p{overflow-wrap:anywhere}
+.community{padding:26px 4vw 60px;max-width:1320px;margin:auto}
+.community-head{display:flex;align-items:flex-start;gap:16px;flex-wrap:wrap}.community-head>div:first-child{flex:1;min-width:260px}
+.community-head h1{margin:0 0 6px}.community-head p{margin:0}.community-head button{margin-left:auto}
+.community-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:20px 0}
+.community-stat{padding:14px;border:1px solid var(--bd);border-radius:12px;background:#f8faff}.community-stat b{display:block;font-size:22px;color:var(--heading)}
+.community-stat span{font-size:12px;color:var(--fg3)}
+.community-warning{padding:10px 12px;margin:12px 0;border:1px solid #f0c36a;border-radius:10px;background:#fff9e8;color:#8a5b00}
+.community-toolbar{display:grid;grid-template-columns:minmax(180px,1.6fr) repeat(3,minmax(120px,.7fr));gap:9px;margin:18px 0}
+.community-toolbar input,.community-toolbar select{width:100%}
+.community-layout{display:grid;grid-template-columns:minmax(0,2fr) minmax(260px,.9fr);gap:18px;align-items:start}
+.community-panel{border:1px solid var(--bd);border-radius:14px;background:#fff;overflow:hidden}
+.community-panel h2{margin:0;padding:14px 16px;border-bottom:1px solid var(--bd);font-size:16px}
+.community-list{padding:4px 16px}.community-item{padding:14px 0;border-bottom:1px solid #edf1f6}.community-item:last-child{border-bottom:0}
+.community-item a{color:#174fae;text-decoration:none;font-weight:650}.community-item a:hover{text-decoration:underline}
+.community-meta,.community-tags{display:flex;gap:7px;flex-wrap:wrap;margin-top:7px;font-size:12px;color:var(--fg3)}
+.community-pill{padding:2px 8px;border-radius:999px;background:#edf3ff;color:#2457aa}.community-pill.is-merged{background:#e8f7ef;color:#087962}
+.community-today{padding:5px 16px}.community-today .community-item a{font-size:13px}.community-empty{padding:18px 16px;color:var(--fg3)}
+@media(max-width:840px){.community-toolbar{grid-template-columns:1fr 1fr}.community-layout{grid-template-columns:1fr}}
+@media(max-width:540px){.community-toolbar{grid-template-columns:1fr}}
+</style>
+<header><strong>PAE</strong><b>分析工作台</b><span id="active"></span><button id="guide">使用说明和案例</button><button id="refresh">刷新</button><button id="new" class="primary" disabled>＋ 新建数据组</button></header>
+<main>
+<h1>工作台</h1><p>将同一次测试的文件放到一组。页面和 MCP 对话共用当前数据组。</p>
+<form hidden id="login"><label>访问令牌<input type="password" autocomplete="off" id="credential"></label><button class="primary">连接工作台</button></form>
+<div id="notice" role="alert"></div><div id="progress" role="status"></div>
+<div id="cards" class="home-groups-track"></div>
+<details id="history" hidden><summary>已归档的数据组</summary><div id="archived"></div></details>
+<h2>分析工具</h2><div id="tiles"></div>
+<dialog id="modal"><form id="editor"><h2 id="heading"></h2><div id="controls"></div><div id="issue" role="alert"></div>
+<div class="row"><button type="button" id="cancel">取消</button><button class="primary" id="submit">确定</button></div></form></dialog>
+<section hidden id="viewer"><header><button id="back">← 工作台</button><b id="title"></b></header><div id="output"></div></section>
+</main>
+<script id="upload-rules">
+const logRule=[".log,.txt",64,"vLLM 或 vLLM-Ascend 的完整启动日志，需包含 max_num_batched_tokens 等启动参数。"];
+const uploadRules={
+ folder:["",256,"选择包含 ASCEND_PROFILER_OUTPUT 的模型目录。多卡时选各 rank 目录的共同上一级。"],
+ profiling:[".zip,.csv",1024,"ZIP 中应包含 kernel_detail*.csv。也可单独选择 kernel_details.csv 等算子明细。"],
+ log:logRule,logP:logRule,logD:logRule,
+ plot:[".html,.htm",128,"选择 aisbench 导出的 Plotly HTML，例如 gsm8kdataset_plot.html。截图无法解析。"],
+ stats:[".log,.md,.txt",16,"选择 aisbench 打屏日志或汇总文本，例如 aisbench.log。请勿上传截图。"],
+ host:[".ftrace,.trace,.txt,.log,.perf,.json,.xlsx,.csv,.gz,.zip",512,"选择 cpu_trace_all、ftrace、perf script、Chrome Trace JSON 或已解析的表格。也可选择 GZ 或 ZIP 压缩文件。"]
+};
+function validateUpload(slot,files){
+ const [extensions,limit,hint]=uploadRules[slot];
+ if(!files.length)return "请选择"+(slot==="folder"?"目录":"文件");
+ const size=Array.from(files).reduce((total,f)=>total+f.size,0);
+ if(!size)return "所选内容为空，请重新选择";
+ if(size>limit*1024**2)return "超出 "+limit+" MiB 上限，请缩小数据量后重试";
+ if(slot==="folder"){
+  if(files.length>10000)return "目录最多包含 10000 个文件";
+  return Array.from(files).some(f=>/kernel_detail.*[.]csv$/i.test(f.name))?"":"目录中未找到 kernel_detail*.csv。"+hint;
+ }
+ const name=files[0].name.toLowerCase();
+ if(slot==="host"&&/^(cpu_trace_all|trace|ftrace|perf)$/.test(name))return "";
+ if(!extensions.split(",").some(ext=>name.endsWith(ext)))return "请选择 "+extensions+" 文件。"+hint;
+ if(slot==="profiling"&&name.endsWith(".csv")&&!name.includes("kernel_detail"))return hint;
+ if(slot==="profiling"&&name.endsWith(".csv")&&size>768*1024**2)return "单份算子明细不能超过 768 MiB";
+ return "";
+}
+</script>
+<script>/*WORKBENCH_CONTEXT*/</script>
+<script>
+const el=id=>document.getElementById(id);
+const slots={profiling:"Profiling",log:"混部日志",logP:"P 节点日志",logD:"D 节点日志",plot:"请求分布图",stats:"实测结果",host:"Host trace"};
+const base=location.pathname.replace(/\/$/,"");
+let token="", state, busy=false, schedulerView=null, checkingTuning=false;
+let communityData=null;
+const pageQuery=new URLSearchParams(location.search);
+let openSchedulerOnLoad=pageQuery.get("view")==="scheduler";
+function node(tag,text,cls){
+ const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;
+}
+function button(text,fn,cls){
+ const b=node("button",text,cls);b.type="button";b.onclick=()=>execute(fn);return b;
+}
+async function execute(fn){
+ if(busy)return;
+ busy=true;el("notice").textContent="";el("progress").textContent="正在处理…";
+ try{await fn()}catch(error){el(el("modal").open?"issue":"notice").textContent=error.message}
+ finally{busy=false;el("progress").textContent=""}
+}
+async function api(route,options={}){
+ const headers=token?{Authorization:"Bearer "+token}:{};
+ const response=await fetch(base+route,{credentials:"same-origin",...options,headers});
+ if(response.status===401){el("login").hidden=false;throw Error("请输入工作台访问令牌，仅在本页内存中使用。")}
+ const result=await response.json();
+ if(!response.ok||result.ok===false)throw Error(result.error?.message||result.message||"无法获取工作台状态");
+ el("login").hidden=true;
+ return result;
+}
+const run=(tool,args,context=false)=>api("/run",{method:"POST",body:JSON.stringify({tool,args,context})});
+const pageIds={
+ get_memory_calculator:"kv-calculator",get_scheduler_simulator:"vllm-scheduler",get_workload_analyzer:"workload-analysis",
+ get_host_analyzer:"host-analysis",get_model_structure:"model-structure",get_usage_guide:"usage-guide",
+};
+const liveContext=createWorkbenchContext((snapshot,closed)=>{
+ const headers={"Content-Type":"application/json"};
+ if(token)headers.Authorization="Bearer "+token;
+ fetch(base+"/context",{method:"POST",headers,body:JSON.stringify(snapshot),keepalive:closed})
+  .then(async response=>{if(!response.ok&&!closed)console.warn("工作台上下文同步未完成",response.status);const result=await response.json().catch(()=>null);if(result&&result.apply)liveContext.deliver(result.apply)})
+  .catch(error=>{if(!closed)console.warn("工作台上下文同步未完成",error.name)});
+});
+window.addEventListener("message",event=>{
+ const data=event.data,port=event.ports&&event.ports[0];
+ if(!data||data.type!=="pae-workbench-checkpoint"||!port)return;
+ const frames=Array.from(el("output").querySelectorAll("iframe"));
+ if(!frames.some(frame=>frame.contentWindow===event.source))return;
+ const query=new URLSearchParams({
+  owner:String(data.owner||""),repo:String(data.repo||""),file:String(data.file||""),
+ });
+ if(typeof data.range==="string"&&data.range)query.set("range",data.range);
+ const headers=token?{Authorization:"Bearer "+token}:{};
+ fetch(base+"/checkpoint?"+query,{credentials:"same-origin",headers})
+  .then(async response=>{
+   const body=await response.arrayBuffer();
+   port.postMessage({ok:true,status:response.status,contentType:response.headers.get("content-type"),
+    contentRange:response.headers.get("content-range"),body},[body]);
+  })
+  .catch(()=>port.postMessage({ok:false,error:"权重读取服务暂不可用，请稍后重试"}))
+  .finally(()=>port.close());
+});
+async function manage(action,group,extra={}){draw(await run("manage_workbench",{action,group,...extra}))}
+async function refresh(){
+ const current=await api("/state");
+ if(JSON.stringify(current)!==JSON.stringify(state))draw(current);
+ if(openSchedulerOnLoad){
+  openSchedulerOnLoad=false;
+  const group=pageQuery.get("group")||current.active||undefined;
+  await showAnalysis("调度仿真","get_scheduler_simulator",group);
+ }
+}
+function draw(current){
+ state=current;
+ if(el("viewer").hidden)liveContext.home(current);
+ const selected=current.groups.find(g=>g.group===current.active);
+ el("active").textContent=selected?"当前组 · "+selected.name:"未选中数据组";
+ el("new").disabled=!current.configured;
+ el("cards").replaceChildren();el("archived").replaceChildren();
+ if(!current.configured)el("cards").append(node("p","尚未配置 PAE_MCP_DATA_ROOT。可直接打开显存建模和模型结构图。"));
+ for(const group of current.groups){
+  if(group.archived)el("archived").append(button("恢复 "+group.name,()=>manage("restore",group.group)));
+  else el("cards").append(card(group));
+ }
+ el("history").hidden=!el("archived").children.length;
+ if(current.configured)el("cards").append(button("＋ 新建数据组",()=>editName(),"home-group-add"));
+ renderTools(selected);
+}
+function card(item){
+ const {group,name,mounts}=item,selected=group===state.active;
+ const box=node("article",null,"home-group-card"+(selected?" is-on":""));
+ const head=node("div",null,"home-group-card-head");
+ head.append(node("h2",name),node("small",selected?"当前组":group));
+ const sources=node("div",null,"home-group-sources");
+ if(!Object.keys(mounts).length)sources.append(node("p","可添加 Profiling 目录或 ZIP、服务化日志、请求分布图、实测结果和 Host CPU 文件。","home-group-empty"));
+ for(const [slot,label] of Object.entries(mounts)){
+  const row=node("div",null,"home-group-source");
+  const title=node("span",label);title.title=label;
+  row.append(node("b",slots[slot]),title,button("×",()=>confirm("解除挂载并保留原文件？")&&manage("unmount",group,{slot})));
+  sources.append(row);
+ }
+ const controls=node("div",null,"actions");
+ const hasMissingSource=sourceCards.some(([, , keys])=>keys.some(key=>sourceStatus(mounts,key)==="待添加"));
+ controls.append(button(hasMissingSource?"＋ 添加数据":"查看数据源",()=>upload(item),hasMissingSource?"primary":undefined),button("改名",()=>editName(item)),button("归档",()=>confirm("归档该组并保留全部文件？")&&manage("archive",group)));
+ if(!selected)head.append(button("选中",()=>manage("select",group)));
+ box.append(head,sources,controls);return box;
+}
+function dialog(title,controls,save){
+ el("modal").classList.remove("sources");
+ el("submit").hidden=!save;el("submit").disabled=false;el("submit").textContent="确定";
+ el("heading").textContent=title;el("controls").replaceChildren(...controls);el("issue").textContent="";
+ el("editor").onsubmit=e=>{e.preventDefault();if(!save)return;execute(async()=>{el("submit").disabled=true;try{await save();el("modal").close()}finally{el("submit").disabled=false}})};
+ if(!el("modal").open)el("modal").showModal();else el("modal").scrollTop=0;
+}
+function editName(item){
+ const input=node("input");input.required=true;input.maxLength=80;input.placeholder="例如 DeepSeek 推理测试";input.value=item?.name||"";
+ dialog(item?"重命名":"新建数据组",[input],()=>{
+  if(!input.value.trim())throw Error("请填写数据组名称");
+  return manage(item?"rename":"create",item?.group||"g-"+crypto.randomUUID(),{name:input.value.trim()});
+ });
+}
+const sourceCards=[
+ ["Profiling","目录 · ZIP · CSV",["folder","profiling"],"选择含 ASCEND_PROFILER_OUTPUT 的模型目录、多卡 rank 的共同父目录、完整 ZIP，或单份 kernel_detail*.csv。"],
+ ["服务化日志",".log · .txt",["log","logP","logD"],"选择 vLLM 或 vLLM-Ascend 完整启动日志。混部上传一份，P/D 分离时分别添加 P、D 节点日志。"],
+ ["请求分布图",".html · .htm",["plot"],uploadRules.plot[2]],
+ ["实测结果",".log · .md · .txt",["stats"],uploadRules.stats[2]],
+ ["Host CPU 文件","Trace · 表格 · 压缩包",["host"],"选择 cpu_trace_all、ftrace、perf script、Chrome Trace JSON 或已解析的 .xlsx、.csv，支持 .gz、.zip。"]
+];
+function sourceStatus(mounts,slot){
+ const target=slot==="folder"?"profiling":slot;
+ if(mounts[target])return "已添加";
+ if(target==="log"&&(mounts.logP||mounts.logD))return "已有 P/D 日志";
+ if((target==="logP"||target==="logD")&&mounts.log)return "已有混部日志";
+ return "待添加";
+}
+function upload(item){
+ const choices=sourceCards.map(([title,formats,keys,hint])=>{
+  const available=keys.filter(key=>sourceStatus(item.mounts,key)==="待添加");
+  const mounted=keys.filter(key=>item.mounts[key]);
+  const card=button("",()=>chooseSource(item,title,keys,available[0]),"source-card");
+  card.disabled=!available.length;
+  card.append(node("b",title),node("span",card.disabled?"已添加":"待添加"));
+  if(!mounted.length)card.append(node("small",formats+" · "+hint));
+  for(const key of mounted){
+   const label=title==="服务化日志"?slots[key]+" · ":"";
+   card.append(node("small",label+item.mounts[key]));
+  }
+  if(mounted.length&&available.length)card.append(node("small","待添加 · "+slots[available[0]]));
+  return card;
+ });
+ const status=choices.every(choice=>choice.disabled)?"所有数据源均已添加。":"请选择待添加的数据源。";
+  const extra=[];
+  if(!item.mounts.profiling&&typeof state!=="undefined"&&Array.isArray(state.reference_roots)&&state.reference_roots.length){
+   extra.push(button("引用已有 Profiling 目录（不复制）",()=>referenceProfiling(item),"primary"));
+  }
+  dialog("添加数据源",[node("p","数据组「"+item.name+"」。"+status),...choices,...extra],null);
+ el("modal").classList.add("sources");
+}
+function referenceProfiling(item){
+ const roots=state.reference_roots||[];
+ const rootSelect=node("select");
+ for(const root of roots)rootSelect.append(new Option(root.name+" · "+root.id.slice(0,6),root.id));
+ const pathInput=node("input");pathInput.required=true;pathInput.placeholder="例如 models/qwen/profiling；授权根目录本身填 .";
+ const rootLabel=node("label","授权根目录");rootLabel.append(rootSelect);
+ const pathLabel=node("label","根目录内的相对路径");pathLabel.append(pathInput);
+ dialog("引用已有 Profiling",[
+  node("p","直接读取原位置，不复制、不上传文件。解除引用不会删除原始数据。"),
+  rootLabel,pathLabel
+ ],()=>{
+  const relative=pathInput.value.trim();
+  if(!relative)throw Error("请填写授权根目录内的相对路径");
+  return manage("reference",item.group,{slot:"profiling",root_id:rootSelect.value,path:relative});
+ });
+ el("modal").classList.add("sources");
+}
+function chooseSource(item,title,keys,slot){
+ if(!slot||sourceStatus(item.mounts,slot)!=="待添加")return;
+ const folder=slot==="folder",target=folder?"profiling":slot;
+ const [accept,limit,hint]=uploadRules[slot];
+ const file=node("input");file.type="file";file.required=true;file.webkitdirectory=folder;
+ file.setAttribute("aria-label",folder?"选择 Profiling 目录":"选择"+title);
+ if(accept&&slot!=="host")file.accept=accept;
+ const controls=[node("p","添加到「"+item.name+"」")];
+ if(keys.length>1){
+  const options=node("div",null,"source-options");
+  for(const key of keys){
+   const status=sourceStatus(item.mounts,key);
+   const label=({folder:"选择目录",profiling:"ZIP / CSV 文件"})[key]||slots[key];
+   const tab=button(status==="待添加"?label:label+"（"+status+"）",()=>chooseSource(item,title,keys,key));
+   tab.disabled=status!=="待添加";
+   tab.setAttribute("aria-pressed",String(slot===key));options.append(tab);
+  }
+  controls.push(options);
+ }
+ const limits=folder?"目录请求 ≤ 256 MiB，最多 10000 个文件。较大目录请先压缩为 ZIP。":
+  slot==="profiling"?"ZIP ≤ 1 GiB，单份明细 CSV ≤ 768 MiB。":accept.split(",").join("  ·  ")+"　≤ "+limit+" MiB";
+ controls.push(node("div",hint),node("p",limits));
+ if(keys.includes("log"))controls.push(node("p","混部日志与 P/D 分离日志只能选择一种方式。"));
+ controls.push(file,button("← 返回数据源列表",()=>upload(item)));
+ dialog(title,controls,async()=>{
+  const issue=validateUpload(slot,file.files);if(issue)throw Error(issue);
+  let body=file.files[0],name=body.name;
+  if(folder){
+   name=body.webkitRelativePath.split("/")[0];body=new FormData();
+   for(const part of file.files)body.append(encodeURIComponent(part.webkitRelativePath.split("/").slice(1).join("/")),part);
+  }
+  const query=new URLSearchParams({group:item.group,slot:target,name,add:"1"});if(folder)query.set("folder","1");
+  draw(await api("/upload?"+query,{method:"POST",body}));
+ });
+ el("modal").classList.add("sources");
+ el("submit").textContent=folder?"挂载目录":"挂载文件";el("submit").disabled=true;
+ file.onchange=()=>{
+  const issue=validateUpload(slot,file.files);
+  el("issue").textContent=issue;el("submit").disabled=Boolean(issue);
+ };
+}
+function report(values,depth=0){
+ const section=node("div"),list=node("dl");section.append(list);
+ const labels={name:"名称",group:"数据组",model:"模型",params:"服务参数",summary:"汇总",file:"文件",format:"格式",threadCount:"线程数",top:"热点线程",selected:"当前线程",ready:"可用",notes:"说明",dataset:"数据集",metrics:"指标",precision:"精度",done:"完成请求",preempts:"抢占次数",throughput:"吞吐量",ttftMean:"平均 TTFT",tpotMean:"平均 TPOT"};
+ for(const [key,value] of Object.entries(values)){
+  if(value==null||key==="ok")continue;
+  if(typeof value!=="object"){
+   list.append(node("dt",labels[key]||key),node("dd",typeof value==="boolean"?(value?"是":"否"):String(value)));
+  }else if(Object.keys(value).length){
+   const details=node("details");details.open=depth===0;
+   details.append(node("summary",labels[key]||key),depth<5?report(value,depth+1):node("pre",JSON.stringify(value,null,2)));
+   section.append(details);
+  }
+ }
+ return section;
+}
+function show(title,result,tool,group){
+ schedulerView=null;
+ const output=el("output");output.replaceChildren();el("title").textContent=title;
+ if(result.html){
+  const frame=node("iframe");frame.title=title;frame.setAttribute("sandbox","allow-scripts allow-downloads");
+  if(pageIds[tool])liveContext.attach(frame,pageIds[tool],result.group??group);
+  frame.srcdoc=result.html;output.append(frame);
+ }else{const view=report(result);view.className="report";output.append(view)}
+ el("viewer").hidden=false;
+}
+async function openAnalysis(tool,group){
+ if(tool==="get_model_structure")return run(tool,{model:"Qwen3.8-Flash-Next"},true);
+ if(tool==="get_scheduler_simulator"||tool==="get_workload_analyzer"||tool==="get_host_analyzer")return run(tool,{group},true);
+ // 首屏只预填模型 / 并行策略 / 芯片；max_model_len、max_num_batched_tokens 等服务参数沿用模型默认值，
+ // 否则首屏按数据组日志算一遍、切换模型后又按默认值算一遍，同一个模型会出现两个结果
+ const defaults=group?(await run("get_memory_context",{group})).params||{}:{};
+ const prefill={};
+ for(const key of ["model","tp","dp","ep","num_npus"]){if(defaults[key]!=null)prefill[key]=defaults[key]}
+ const device=["950DT","950PR","A3","A2"].includes(defaults.device_type)?defaults.device_type:"950DT";
+ return run(tool,{...prefill,model:prefill.model||"DeepSeek-V4-Flash-0731",device_type:device},true);
+}
+async function showAnalysis(title,tool,group){
+ schedulerView=null;
+ if(pageIds[tool])liveContext.open(pageIds[tool],group);
+ el("title").textContent=title;
+ el("viewer").hidden=false;
+ const loading=node("p","正在打开"+title+"…","report");
+ el("output").replaceChildren(loading);
+ try{
+  const result=await openAnalysis(tool,group);
+  if(!loading.isConnected)return;
+  show(title,result,tool,group);
+  if(tool==="get_scheduler_simulator"&&result.group)schedulerView={group:result.group,revision:result.revision};
+ }catch(error){
+  if(loading.isConnected)loading.textContent=error.message;
+ }
+}
+async function refreshSchedulerTuning(){
+ const view=schedulerView;
+ if(!view||checkingTuning||document.hidden)return;
+ checkingTuning=true;
+ try{
+  const current=await api("/scheduler-tuning?"+new URLSearchParams({group:view.group}));
+  if(schedulerView===view&&current.revision!==view.revision){
+   await showAnalysis("调度仿真","get_scheduler_simulator",view.group);
+  }
+ }catch(error){
+  if(schedulerView===view)el("progress").textContent="调优同步失败："+error.message;
+ }finally{checkingTuning=false}
+}
+function safeCommunityUrl(value){
+ try{const url=new URL(value);return ["http:","https:"].includes(url.protocol)?url.href:""}catch{return ""}
+}
+function communityStat(label,value){
+ const box=node("div",null,"community-stat");box.append(node("b",value==null||value===""?"—":String(value)),node("span",label));return box;
+}
+function communityTag(text,cls=""){
+ return node("span",text,"community-pill"+(cls?" "+cls:""));
+}
+function communityItem(item){
+ const row=node("article",null,"community-item");
+ const url=safeCommunityUrl(item.url);
+ const link=node("a",item.titleZh||item.title||"未命名条目");
+ if(url){link.href=url;link.target="_blank";link.rel="noopener noreferrer"}else{link.onclick=event=>event.preventDefault()}
+ row.append(link);
+ const meta=node("div",null,"community-meta");
+ meta.append(node("span","#"+item.number),node("span",item.day||""),node("span",item.author||""));
+ if(item.group)meta.append(node("span",item.group));
+ row.append(meta);
+ const tags=node("div",null,"community-tags");
+ if(item.categoryName)tags.append(communityTag(item.categoryName));
+ if(item.merged)tags.append(communityTag("已合入","is-merged"));
+ else if(item.state)tags.append(communityTag(item.state));
+ for(const feature of (item.features||[]).slice(0,4))tags.append(communityTag(feature.title));
+ if(tags.children.length)row.append(tags);
+ return row;
+}
+function communityStartDay(days){
+ const date=new Date(communityData.day+"T00:00:00Z");
+ if(Number.isNaN(date.getTime()))return"";
+ date.setUTCDate(date.getUTCDate()-(days-1));return date.toISOString().slice(0,10);
+}
+function filteredCommunityPrs(){
+ const query=el("community-query").value.trim().toLowerCase(),model=el("community-model").value;
+ const category=el("community-category").value,days=Number(el("community-days").value),start=communityStartDay(days);
+ return communityData.prs.filter(item=>{
+  if(model&&!(item.modelIds||[]).includes(model))return false;
+  if(category&&item.category!==category)return false;
+  if(start&&item.day&&item.day<start)return false;
+  if(!query)return true;
+  return [item.number,item.title,item.titleZh,item.author,...(item.models||[]),...(item.features||[]).map(feature=>feature.title)]
+    .join(" ").toLowerCase().includes(query);
+ });
+}
+function renderCommunityList(){
+ const list=el("community-list"),items=filteredCommunityPrs().slice(0,120);
+ list.replaceChildren();
+ if(!items.length){list.append(node("p","没有符合条件的近期 PR。","community-empty"));return}
+ for(const item of items)list.append(communityItem(item));
+}
+function communityToolbar(){
+ const toolbar=node("div",null,"community-toolbar");
+ const query=node("input");query.id="community-query";query.placeholder="搜索标题、编号、作者或特性";query.type="search";
+ const model=node("select");model.id="community-model";model.append(new Option("全部模型",""));
+ for(const item of communityData.models)model.append(new Option(item.name+(item.recentPrs?" · "+item.recentPrs:""),item.id));
+ const category=node("select");category.id="community-category";category.append(new Option("全部分类",""));
+ for(const [value,label] of [["performance","性能"],["feature","功能"],["bugfix","修复"],["other","其他"]])category.append(new Option(label,value));
+ const days=node("select");days.id="community-days";for(const value of [1,7,14,30])days.append(new Option("近 "+value+" 天",String(value)));days.value="30";
+ for(const control of [query,model,category,days]){control.oninput=renderCommunityList;control.onchange=renderCommunityList}
+ toolbar.append(query,model,category,days);return toolbar;
+}
+function renderCommunity(data){
+ communityData=data;
+ const root=node("section",null,"community"),head=node("div",null,"community-head"),intro=node("div");
+ intro.append(node("h1","社区日报"),node("p","由 MCP 直接读取公开上游；最近 PR、模型近况和社区活动都在这里，不占用数据组。"));
+ const status=data.cache?.stale?"缓存数据":data.cache?.hit?"缓存命中":"已读取最新数据";
+ const refresh=button("重新读取",()=>loadCommunity(true),"primary");
+ head.append(intro,node("span",status,"community-pill"),refresh);
+ const stats=node("div",null,"community-stats");
+ for(const [label,value] of [["模型",data.stats.models],["近 30 天 PR",data.stats.recentPrs],["已合入 PR",data.stats.mergedPrs],["今日更新",data.stats.todayUpdates],["本周合入",data.stats.prMergedWeek],["本周新 Issue",data.stats.issuesWeek]])stats.append(communityStat(label,value));
+ root.append(head,stats);
+ if(data.cache?.stale&&data.warning)root.append(node("div",data.warning,"community-warning"));
+ root.append(communityToolbar());
+ const layout=node("div",null,"community-layout"),recent=node("div",null,"community-panel"),today=node("div",null,"community-panel");
+ recent.append(node("h2","近期 PR"));const list=node("div",null,"community-list");list.id="community-list";recent.append(list);
+ today.append(node("h2","今日更新"));const updates=node("div",null,"community-today");
+ if(data.todayUpdates.length)for(const item of data.todayUpdates.slice(0,20))updates.append(communityItem({...item,models:[],features:[]}));
+ else updates.append(node("p","今天还没有新增更新。","community-empty"));
+ today.append(updates,node("h2","本周活跃贡献者"));
+ const people=node("div",null,"community-today");
+ if(data.people.committers.length)for(const item of data.people.committers)people.append(node("div","@"+item.login+" · 合入 "+item.merged,"community-item"));
+ else people.append(node("p","暂无贡献者统计。","community-empty"));
+ today.append(people);layout.append(recent,today);root.append(layout);
+ el("output").replaceChildren(root);renderCommunityList();
+}
+async function loadCommunity(refresh=false){
+ schedulerView=null;communityData=null;el("title").textContent="社区日报";el("viewer").hidden=false;
+ el("output").replaceChildren(node("p","正在读取社区日报…","report"));
+ try{
+  const data=await api(refresh?"/community/refresh":"/community",refresh?{method:"POST"}:{});
+  renderCommunity(data);
+ }catch(error){el("output").replaceChildren(node("p",error.message,"report"))}
+}
+const showCommunity=()=>loadCommunity(false);
+function renderTools(selected){
+ const group=selected?.group;
+ const tools=[
+ ["AI负载分析","模型分层、算子时间线与耗时统计","get_workload_analyzer"],
+ ["显存计算","权重分片、KV 容量、P/D 并发","get_memory_calculator"],
+ ["调度仿真","调参、请求时间线与基线对比","get_scheduler_simulator"],
+  ["Host分析","线程视图、CPU 调度时间线与统计","get_host_analyzer"],
+  ["模型结构分析","网络分层与前向算子图","get_model_structure"],
+  ["社区日报","模型近况、社区活动与近期 PR","community_daily"]];
+ el("tiles").replaceChildren();
+ for(const [title,desc,tool] of tools){
+  const b=button("",()=>tool==="community_daily"?showCommunity():showAnalysis(title,tool,group));
+  b.append(node("i","打开 ↗"),node("span",title),node("small",desc));el("tiles").append(b);
+ }
+}
+el("login").onsubmit=e=>{e.preventDefault();token=el("credential").value;el("credential").value="";execute(refresh)};
+el("guide").onclick=()=>execute(async()=>show("使用说明和案例",await run("get_usage_guide",{},true),"get_usage_guide",state?.active));
+el("refresh").onclick=()=>execute(refresh);el("new").onclick=()=>editName();el("cancel").onclick=()=>el("modal").close();
+el("back").onclick=()=>{schedulerView=null;el("output").replaceChildren();el("viewer").hidden=true;liveContext.home(state);execute(refresh)};
+execute(refresh);
+setInterval(refreshSchedulerTuning,1000);
+setInterval(()=>{if(!busy&&!document.hidden&&!el("modal").open&&el("viewer").hidden&&state)refresh().catch(error=>el("notice").textContent=error.message)},5000);
+</script></html>

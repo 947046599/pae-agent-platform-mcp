@@ -1,0 +1,884 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PAE MCP 项目改造总结</title>
+  <style>
+    :root {
+      --ink: #172033;
+      --muted: #5d6980;
+      --line: #dce3ee;
+      --paper: #ffffff;
+      --wash: #f4f7fb;
+      --blue: #2457d6;
+      --blue-soft: #eaf0ff;
+      --teal: #0d7a78;
+      --teal-soft: #e7f6f4;
+      --amber: #a45b08;
+      --amber-soft: #fff4df;
+      --violet: #6842b8;
+      --violet-soft: #f0eaff;
+      --shadow: 0 18px 50px rgba(23, 32, 51, 0.08);
+      --radius: 18px;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html {
+      color-scheme: light;
+      scroll-behavior: smooth;
+    }
+
+    body {
+      margin: 0;
+      color: var(--ink);
+      background:
+        radial-gradient(circle at 12% 0%, rgba(36, 87, 214, 0.11), transparent 30rem),
+        radial-gradient(circle at 95% 12%, rgba(13, 122, 120, 0.10), transparent 28rem),
+        var(--wash);
+      font-family: "Segoe UI", "Microsoft YaHei UI", "PingFang SC", system-ui, sans-serif;
+      line-height: 1.7;
+    }
+
+    a {
+      color: inherit;
+    }
+
+    code {
+      padding: 0.15em 0.42em;
+      color: #183563;
+      background: #eef3fa;
+      border: 1px solid #d9e3f1;
+      border-radius: 6px;
+      font-family: Consolas, "SFMono-Regular", Menlo, monospace;
+      font-size: 0.9em;
+    }
+
+    .page {
+      width: min(1160px, calc(100% - 36px));
+      margin: 34px auto 64px;
+    }
+
+    .hero {
+      position: relative;
+      overflow: hidden;
+      padding: 52px;
+      color: #fff;
+      background:
+        linear-gradient(135deg, rgba(255, 255, 255, 0.08), transparent 45%),
+        linear-gradient(125deg, #163c9e 0%, #2457d6 48%, #0d7a78 100%);
+      border-radius: 28px;
+      box-shadow: var(--shadow);
+    }
+
+    .hero::after {
+      position: absolute;
+      right: -90px;
+      bottom: -130px;
+      width: 360px;
+      height: 360px;
+      content: "";
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      border-radius: 50%;
+      box-shadow:
+        0 0 0 46px rgba(255, 255, 255, 0.04),
+        0 0 0 92px rgba(255, 255, 255, 0.035);
+    }
+
+    .eyebrow {
+      margin: 0 0 14px;
+      color: rgba(255, 255, 255, 0.76);
+      font-size: 0.82rem;
+      font-weight: 700;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+    }
+
+    h1 {
+      max-width: 780px;
+      margin: 0;
+      font-size: clamp(2.2rem, 5vw, 4rem);
+      font-weight: 760;
+      line-height: 1.16;
+      letter-spacing: -0.04em;
+    }
+
+    .hero-lead {
+      max-width: 820px;
+      margin: 24px 0 0;
+      color: rgba(255, 255, 255, 0.88);
+      font-size: 1.08rem;
+    }
+
+    .hero-tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 30px;
+    }
+
+    .hero-tag {
+      padding: 7px 13px;
+      color: #fff;
+      background: rgba(255, 255, 255, 0.13);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      border-radius: 999px;
+      font-size: 0.88rem;
+      backdrop-filter: blur(8px);
+    }
+
+    .section {
+      margin-top: 24px;
+      padding: 34px;
+      background: rgba(255, 255, 255, 0.94);
+      border: 1px solid rgba(220, 227, 238, 0.9);
+      border-radius: var(--radius);
+      box-shadow: 0 8px 28px rgba(23, 32, 51, 0.045);
+    }
+
+    .section-head {
+      display: flex;
+      align-items: flex-start;
+      gap: 14px;
+      margin-bottom: 24px;
+    }
+
+    .section-index {
+      display: inline-grid;
+      flex: 0 0 auto;
+      width: 34px;
+      height: 34px;
+      place-items: center;
+      color: var(--blue);
+      background: var(--blue-soft);
+      border-radius: 10px;
+      font-size: 0.82rem;
+      font-weight: 800;
+    }
+
+    h2 {
+      margin: 0;
+      font-size: 1.45rem;
+      line-height: 1.35;
+      letter-spacing: -0.02em;
+    }
+
+    .section-note {
+      margin: 4px 0 0;
+      color: var(--muted);
+      font-size: 0.94rem;
+    }
+
+    .callout {
+      padding: 18px 20px;
+      color: #17346d;
+      background: linear-gradient(90deg, var(--blue-soft), #f6f9ff);
+      border-left: 4px solid var(--blue);
+      border-radius: 10px;
+    }
+
+    .callout strong {
+      color: #102b63;
+    }
+
+    .architecture {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 42px minmax(0, 1.25fr) 42px minmax(0, 1fr);
+      align-items: stretch;
+      margin-top: 24px;
+    }
+
+    .arch-node {
+      display: flex;
+      min-height: 170px;
+      flex-direction: column;
+      justify-content: center;
+      padding: 22px;
+      background: #fff;
+      border: 1px solid var(--line);
+      border-radius: 16px;
+    }
+
+    .arch-node.cloud {
+      background: linear-gradient(160deg, #f3f6ff, #fff);
+      border-color: #cbd8fa;
+    }
+
+    .arch-node.local {
+      background: linear-gradient(160deg, #effaf8, #fff);
+      border-color: #bfe3de;
+    }
+
+    .arch-node h3 {
+      margin: 9px 0 7px;
+      font-size: 1.05rem;
+    }
+
+    .arch-node p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.88rem;
+    }
+
+    .pill {
+      display: inline-flex;
+      width: fit-content;
+      padding: 4px 9px;
+      color: var(--blue);
+      background: var(--blue-soft);
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+    }
+
+    .pill.green {
+      color: var(--teal);
+      background: var(--teal-soft);
+    }
+
+    .arch-arrow {
+      display: grid;
+      place-items: center;
+      color: #75839b;
+      font-size: 1.55rem;
+      font-weight: 800;
+    }
+
+    .flow-steps {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 14px;
+      margin-top: 24px;
+    }
+
+    .flow-step {
+      position: relative;
+      min-height: 168px;
+      padding: 20px;
+      background: #fafcff;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+    }
+
+    .flow-step span {
+      display: inline-grid;
+      width: 28px;
+      height: 28px;
+      margin-bottom: 12px;
+      place-items: center;
+      color: #fff;
+      background: var(--blue);
+      border-radius: 50%;
+      font-size: 0.78rem;
+      font-weight: 800;
+    }
+
+    .flow-step h3 {
+      margin: 0 0 7px;
+      font-size: 0.98rem;
+    }
+
+    .flow-step p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.86rem;
+    }
+
+    .compare {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    .compare-card {
+      padding: 22px;
+      background: #f9fbfe;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+    }
+
+    .compare-card h3 {
+      margin: 0 0 12px;
+      font-size: 1.02rem;
+    }
+
+    .clean-list {
+      padding: 0;
+      margin: 0;
+      list-style: none;
+    }
+
+    .clean-list li {
+      position: relative;
+      padding-left: 20px;
+      margin: 8px 0;
+      color: var(--muted);
+      font-size: 0.92rem;
+    }
+
+    .clean-list li::before {
+      position: absolute;
+      top: 0.72em;
+      left: 2px;
+      width: 6px;
+      height: 6px;
+      content: "";
+      background: var(--blue);
+      border-radius: 50%;
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+      margin-top: 20px;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+    }
+
+    table {
+      width: 100%;
+      min-width: 780px;
+      border-collapse: collapse;
+      background: #fff;
+    }
+
+    th,
+    td {
+      padding: 15px 16px;
+      text-align: left;
+      vertical-align: top;
+      border-bottom: 1px solid #e8edf5;
+    }
+
+    th {
+      color: #34415a;
+      background: #f3f6fb;
+      font-size: 0.82rem;
+      font-weight: 800;
+      letter-spacing: 0.02em;
+    }
+
+    td {
+      color: #48556d;
+      font-size: 0.9rem;
+    }
+
+    tbody tr:last-child td {
+      border-bottom: 0;
+    }
+
+    td:first-child {
+      color: var(--ink);
+      font-weight: 700;
+    }
+
+    .cards {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    .card {
+      padding: 22px;
+      background: #fff;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+    }
+
+    .card-icon {
+      display: inline-grid;
+      width: 38px;
+      height: 38px;
+      margin-bottom: 14px;
+      place-items: center;
+      color: var(--violet);
+      background: var(--violet-soft);
+      border-radius: 11px;
+      font-size: 1.05rem;
+      font-weight: 800;
+    }
+
+    .card:nth-child(2) .card-icon {
+      color: var(--teal);
+      background: var(--teal-soft);
+    }
+
+    .card:nth-child(3) .card-icon {
+      color: var(--amber);
+      background: var(--amber-soft);
+    }
+
+    .card h3 {
+      margin: 0 0 8px;
+      font-size: 1rem;
+    }
+
+    .card p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+
+    .timeline {
+      position: relative;
+      padding-left: 28px;
+      margin-top: 4px;
+    }
+
+    .timeline::before {
+      position: absolute;
+      top: 8px;
+      bottom: 8px;
+      left: 7px;
+      width: 2px;
+      content: "";
+      background: linear-gradient(var(--blue), var(--teal));
+      opacity: 0.35;
+    }
+
+    .timeline-item {
+      position: relative;
+      padding: 0 0 24px 8px;
+    }
+
+    .timeline-item:last-child {
+      padding-bottom: 0;
+    }
+
+    .timeline-item::before {
+      position: absolute;
+      top: 8px;
+      left: -27px;
+      width: 12px;
+      height: 12px;
+      content: "";
+      background: #fff;
+      border: 3px solid var(--blue);
+      border-radius: 50%;
+    }
+
+    .timeline-item h3 {
+      margin: 0 0 5px;
+      font-size: 1rem;
+    }
+
+    .timeline-item p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.91rem;
+    }
+
+    .status-grid {
+      display: grid;
+      grid-template-columns: 1.1fr 0.9fr;
+      gap: 16px;
+    }
+
+    .status-box {
+      padding: 22px;
+      background: #f8fafc;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+    }
+
+    .status-box h3 {
+      margin: 0 0 10px;
+      font-size: 1rem;
+    }
+
+    .status-yes {
+      border-color: #bfe3de;
+      background: #f1faf8;
+    }
+
+    .status-later {
+      border-color: #efdcaf;
+      background: #fffaf0;
+    }
+
+    footer {
+      padding: 22px 8px 0;
+      color: #708096;
+      text-align: center;
+      font-size: 0.84rem;
+    }
+
+    @media (max-width: 900px) {
+      .hero {
+        padding: 38px 28px;
+      }
+
+      .architecture {
+        grid-template-columns: 1fr;
+        gap: 10px;
+      }
+
+      .arch-arrow {
+        min-height: 28px;
+        transform: rotate(90deg);
+      }
+
+      .flow-steps {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      .cards {
+        grid-template-columns: 1fr;
+      }
+
+      .status-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media (max-width: 620px) {
+      .page {
+        width: min(100% - 20px, 1160px);
+        margin-top: 12px;
+      }
+
+      .hero,
+      .section {
+        padding: 24px 20px;
+        border-radius: 16px;
+      }
+
+      .flow-steps,
+      .compare {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media print {
+      body {
+        background: #fff;
+      }
+
+      .page {
+        width: 100%;
+        margin: 0;
+      }
+
+      .hero,
+      .section {
+        box-shadow: none;
+        break-inside: avoid;
+      }
+
+      .section {
+        border-color: #cfd7e3;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <header class="hero">
+      <p class="eyebrow">PAE MCP · 项目改造总结</p>
+      <h1>从原平台源码到云端 MCP</h1>
+      <p class="hero-lead">
+        把原平台位于浏览器端的分析能力，改造成 Agent 可直接调用的 MCP 服务，
+        并补齐多人共用同一云端入口时的数据隔离、本地数据桥和原地 Profiling 引用能力。
+      </p>
+      <div class="hero-tags">
+        <span class="hero-tag">云端统一入口</span>
+        <span class="hero-tag">用户电脑数据桥</span>
+        <span class="hero-tag">设备级隔离</span>
+        <span class="hero-tag">核心计算引擎复用</span>
+        <span class="hero-tag">原地引用 Profiling</span>
+      </div>
+    </header>
+
+    <section class="section">
+      <div class="section-head">
+        <span class="section-index">01</span>
+        <div>
+          <h2>一句话概括改造内容</h2>
+          <p class="section-note">不是简单暴露原后端接口，而是把浏览器里的核心能力抽出来重新封装</p>
+        </div>
+      </div>
+      <div class="callout">
+        原平台的核心分析逻辑主要位于前端 JavaScript 中，数据组状态使用 IndexedDB；
+        原 Python 后端主要处理聊天、访问统计、反馈和网页抓取等业务。因此，MCP 改造的重点是：
+        <strong>抽取浏览器端计算引擎 → 去掉 DOM 与浏览器存储依赖 → 封装成 MCP 工具和资源 → 增加联机隔离与本地数据桥。</strong>
+      </div>
+      <div class="flow-steps">
+        <article class="flow-step">
+          <span>1</span>
+          <h3>研究原平台</h3>
+          <p>梳理前端查询总线、计算目录、页面状态、技能和算子结构数据，确认哪些逻辑可以脱离浏览器运行。</p>
+        </article>
+        <article class="flow-step">
+          <span>2</span>
+          <h3>抽取计算引擎</h3>
+          <p>复用、裁剪并适配 Profiling、显存、调度、Host 分析等 JavaScript 核心，放入 MCP 的 runtime 目录。</p>
+        </article>
+        <article class="flow-step">
+          <span>3</span>
+          <h3>封装 MCP 能力</h3>
+          <p>在 Node 环境中增加参数校验、工具处理、资源输出和工作台页面，通过 Streamable HTTP MCP 对外提供。</p>
+        </article>
+        <article class="flow-step">
+          <span>4</span>
+          <h3>联机化改造</h3>
+          <p>拆成云端统一网关与用户电脑数据桥，实现永久设备身份、请求路由、断线重连和数据隔离。</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="section-head">
+        <span class="section-index">02</span>
+        <div>
+          <h2>当前整体架构</h2>
+          <p class="section-note">所有用户共用云端 MCP 地址，真实文件和计算留在各自电脑</p>
+        </div>
+      </div>
+      <div class="architecture">
+        <article class="arch-node">
+          <span class="pill">MCP 客户端</span>
+          <h3>Agent / MCP Client</h3>
+          <p>配置云端地址，并携带自动生成的永久设备身份请求头。</p>
+        </article>
+        <div class="arch-arrow" aria-hidden="true">→</div>
+        <article class="arch-node cloud">
+          <span class="pill">云端</span>
+          <h3>pae-gateway</h3>
+          <p>提供统一 /mcp 入口，按设备身份识别会话；公共工具在云端执行，本地数据工具转发到对应数据桥。</p>
+        </article>
+        <div class="arch-arrow" aria-hidden="true">→</div>
+        <article class="arch-node local">
+          <span class="pill green">用户电脑</span>
+          <h3>pae-bridge</h3>
+          <p>主动连接云端，不开放公网入站端口；读取本地文件、运行分析、维护数据组与工作台状态。</p>
+        </article>
+      </div>
+      <div class="compare" style="margin-top: 18px;">
+        <article class="compare-card">
+          <h3>改造前</h3>
+          <ul class="clean-list">
+            <li>能力分散在多个浏览器页面和前端脚本中</li>
+            <li>需要用户手工上传文件、点击页面和切换数据组</li>
+            <li>数据组和状态主要保存在浏览器 IndexedDB</li>
+            <li>Agent 无法直接调用分析计算，只能依赖浏览器操作</li>
+          </ul>
+        </article>
+        <article class="compare-card">
+          <h3>改造后</h3>
+          <ul class="clean-list">
+            <li>核心分析能力统一通过 MCP 工具和资源暴露</li>
+            <li>Agent 可直接分析本地 Profiling、日志、CSV 和 XLSX</li>
+            <li>数据组和结果留在用户电脑的独立数据根中</li>
+            <li>多个用户连接同一云端地址，但设备之间互不影响</li>
+          </ul>
+        </article>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="section-head">
+        <span class="section-index">03</span>
+        <div>
+          <h2>从原平台到 MCP 的能力映射</h2>
+          <p class="section-note">复用核心引擎，但去掉浏览器页面依赖，并增加 MCP 协议适配</p>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>原平台能力</th>
+              <th>当前 MCP 中的实现</th>
+              <th>完成的改造</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>workload-analysis</td>
+              <td>runtime/workload-analysis、src/lib/profiling.js、工作负载分析工具</td>
+              <td>支持 Profiling、CSV、ZIP 分析，提供概览、卡片、热点算子、明细等 MCP 能力。</td>
+            </tr>
+            <tr>
+              <td>kv-calculator</td>
+              <td>runtime/kv-calculator、src/lib/kv.js、显存工具</td>
+              <td>保留模型显存计算逻辑，支持显式参数，也支持读取数据组中的 Profiling、服务日志和显存配置。</td>
+            </tr>
+            <tr>
+              <td>vllm-scheduler</td>
+              <td>runtime/vllm-scheduler、src/lib/scheduler.js</td>
+              <td>把调度仿真、参数优化和调度上下文转换为 MCP 工具。</td>
+            </tr>
+            <tr>
+              <td>host-analysis</td>
+              <td>runtime/host-analysis、src/lib/host.js</td>
+              <td>支持 ftrace、perf script、Chrome Trace、CSV、XLSX 等 Host 数据。</td>
+            </tr>
+            <tr>
+              <td>community-daily</td>
+              <td>runtime/community-daily、src/lib/community.js、社区工具</td>
+              <td>社区日报不再依赖原页面更新，MCP 直接读取公开上游，并加入缓存、刷新和检索能力。</td>
+            </tr>
+            <tr>
+              <td>vllm-model-visualize 与算子结构数据</td>
+              <td>runtime/vllm-model-visualize、模型结构工具</td>
+              <td>保留模型结构查询和结构图展示，作为 MCP 资源提供给 Agent。</td>
+            </tr>
+            <tr>
+              <td>skills 与使用说明</td>
+              <td>runtime/skills、runtime/guide、技能与使用说明工具</td>
+              <td>提供技能列表、技能启用、技能文件读取、使用指南和案例资源。</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="section-head">
+        <span class="section-index">04</span>
+        <div>
+          <h2>联机隔离是怎么实现的</h2>
+          <p class="section-note">统一地址服务所有用户，但每个用户的数据和操作互不干扰</p>
+        </div>
+      </div>
+      <div class="cards">
+        <article class="card">
+          <span class="card-icon">ID</span>
+          <h3>永久设备身份</h3>
+          <p>
+            pae-bridge 初始化时生成独立设备身份，MCP 客户端配置携带对应请求头。
+            重启客户端、数据桥或网关后，设备身份保持不变。
+          </p>
+        </article>
+        <article class="card">
+          <span class="card-icon">路</span>
+          <h3>网关固定路由</h3>
+          <p>
+            云端网关根据设备身份查找对应数据桥。MCP 会话创建后绑定固定设备，
+            不能在中途切换到其他用户的设备。
+          </p>
+        </article>
+        <article class="card">
+          <span class="card-icon">数</span>
+          <h3>数据留在用户电脑</h3>
+          <p>
+            文件、数据组、分析结果和工作台状态都在数据桥自己的数据根中完成。
+            云端只保存在线连接、会话、设备记录和待完成调用。
+          </p>
+        </article>
+      </div>
+      <div class="callout" style="margin-top: 18px;">
+        数据桥主动连接云端，不需要公网 IP，也不需要开放本地入站端口。
+        不同用户即使创建同名数据组，实际也位于不同电脑的不同目录中。
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="section-head">
+        <span class="section-index">05</span>
+        <div>
+          <h2>几项关键体验改造</h2>
+          <p class="section-note">从“能用”继续补齐到 Agent 直接调用和日常使用更顺手</p>
+        </div>
+      </div>
+      <div class="cards">
+        <article class="card">
+          <span class="card-icon">社</span>
+          <h3>社区日报独立更新</h3>
+          <p>
+            MCP 自己读取公开上游；10 分钟缓存、最快 30 秒手动刷新、并发请求合并，
+            上游异常时回退到最近一次成功缓存。工作台加入了搜索、模型、分类和时间筛选。
+          </p>
+        </article>
+        <article class="card">
+          <span class="card-icon">台</span>
+          <h3>工作台与上下文同步</h3>
+          <p>
+            MCP 会返回当前设备的数据桥工作台地址，不需要用户手工寻找页面。
+            工作台当前页面、数据组、表单参数和结果摘要可以同步给 MCP，
+            Agent 不需要依赖浏览器自动化。
+          </p>
+        </article>
+        <article class="card">
+          <span class="card-icon">引</span>
+          <h3>Profiling 原地引用</h3>
+          <p>
+            通过授权根目录引用已有 Profiling，不复制大型文件。
+            数据组只保存授权根 ID、相对路径和显示名；未授权目录、路径穿越和越界符号链接会被拒绝。
+          </p>
+        </article>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="section-head">
+        <span class="section-index">06</span>
+        <div>
+          <h2>架构演进过程</h2>
+          <p class="section-note">从单机 MCP 到“云端网关 + 本地数据桥”</p>
+        </div>
+      </div>
+      <div class="timeline">
+        <article class="timeline-item">
+          <h3>单机版 MCP</h3>
+          <p>把原平台核心计算能力封装为本地 MCP 服务工作台和分析工具。</p>
+        </article>
+        <article class="timeline-item">
+          <h3>增加云端网关与永久设备隔离</h3>
+          <p>引入统一入口、设备身份、数据桥注册与长轮询转发，实现多用户共用同一 MCP 地址。</p>
+        </article>
+        <article class="timeline-item">
+          <h3>工作台入口和网页联动修复</h3>
+          <p>工作台地址由 MCP 自动获取，修复跨数据桥的挂载、页面上下文和参数应用问题。</p>
+        </article>
+        <article class="timeline-item">
+          <h3>收口为纯云端网关与本地数据桥</h3>
+          <p>删除本地 MCP 直连入口，只保留云端侧功能；数据处理和状态继续留在用户电脑。</p>
+        </article>
+        <article class="timeline-item">
+          <h3>支持原地引用 Profiling</h3>
+          <p>为大型 Profiling 增加授权根目录引用模式，避免复制文件，同时增加路径安全校验。</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="section-head">
+        <span class="section-index">07</span>
+        <div>
+          <h2>当前状态</h2>
+          <p class="section-note">代码已推送到 main，当前最新提交为 c635153</p>
+        </div>
+      </div>
+      <div class="status-grid">
+        <article class="status-box status-yes">
+          <h3>已经完成并验证</h3>
+          <ul class="clean-list">
+            <li>云端网关与用户电脑数据桥模式已经落地</li>
+            <li>两个数据桥共享同一网关时的设备隔离已有测试</li>
+            <li>跨用户访问拒绝、断线恢复和网关重启恢复已有测试</li>
+            <li>Profiling、显存、调度、Host、模型结构、社区日报等能力已接入 MCP</li>
+            <li>工作台页面、上下文同步和原地 Profiling 引用已完成</li>
+          </ul>
+        </article>
+        <article class="status-box status-later">
+          <h3>后续合并时仍需处理</h3>
+          <ul class="clean-list">
+            <li>当前 MCP 仓库里的 runtime 仍保留一份计算引擎适配代码</li>
+            <li>原平台完整 Gradio 页面目前没有直接作为 MCP 工作台复用</li>
+            <li>若正式合入原平台，应让原 frontend 成为唯一计算实现，删除 runtime 重复副本</li>
+            <li>真实大 Profiling、真实调度样本和真实 Host XLSX 仍需要在目标环境完成最终验收</li>
+          </ul>
+        </article>
+      </div>
+    </section>
+
+    <footer>
+      PAE MCP 项目改造总结 · 当前代码基线：main / c635153
+    </footer>
+  </main>
+</body>
+</html>

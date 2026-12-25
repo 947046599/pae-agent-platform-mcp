@@ -1,0 +1,83 @@
+{
+  "items": [
+    {
+      "id": "profiling-query",
+      "name": "Profiling 本地查询",
+      "description": "查询浏览器本地已导入的昇腾 Profiling：热算子、模块拆分、chunk 对比，并按卡查看通信、多卡差异和 Host 接口。用户问算子耗时、层、MoE、chunk、多卡对比、通信、快慢卡，或瓶颈在计算、通信还是下发时使用。先认快慢卡，再判断计算、通信或下发，顺序在 references/triage.md。数据留在浏览器。",
+      "handler": "local",
+      "status": "ready",
+      "tools": [
+        "get_overview",
+        "get_module_breakdown",
+        "get_hot_ops",
+        "search_ops",
+        "compare_chunks",
+        "list_cards",
+        "get_comm",
+        "compare_cards",
+        "compare_card_chunks",
+        "get_op_instances",
+        "align_op",
+        "get_host_apis",
+        "search_host_apis",
+        "compare_host_apis",
+        "get_workload_analyzer"
+      ],
+      "hint": "#workload-analysis"
+    },
+    {
+      "id": "kv-calculator",
+      "name": "显存计算",
+      "description": "本地 KV Cache 计算器：估算每 rank 可用 KV / 权重 / 并发。用户问显存、KV Cache 或 memory 时使用。数字只能来自 estimate_memory，不要编造 GiB。",
+      "handler": "local",
+      "status": "ready",
+      "tools": ["get_memory_context", "estimate_memory", "get_memory_calculator", "apply_memory_params", "skill_detect"],
+      "hint": "#kv-calculator"
+    },
+    {
+      "id": "vllm-scheduler",
+      "name": "调度仿真",
+      "description": "本地 vllm-ascend 调度 what-if：改 max-num-batched-tokens / max-num-seqs 等，看 TTFT、TPOT、E2EL。问调度、排队、mnbt、mns 时使用。PD混部与 PD分离策略不同（references/pd_mixed.md、pd_disagg.md）。降低首 token 延迟或每 token 延迟时使用 optimize_scheduler，单点试算使用 simulate_scheduler。",
+      "handler": "local",
+      "status": "ready",
+      "tools": ["get_scheduler_simulator", "get_scheduler_context", "simulate_scheduler", "optimize_scheduler", "apply_scheduler_params", "skill_detect"],
+      "hint": "#vllm-scheduler"
+    },
+    {
+      "id": "host-analysis",
+      "name": "Host分析",
+      "description": "Host CPU 线程调度分析：上传 ftrace / perf script / tracing JSON 后查看 Top N 运行时长、被线程打断、资源受限、中断、切换与迁移。问 host trace、线程抢占或 CPU 迁移时使用。数字只能来自 get_host_context，不要编造时长。",
+      "handler": "local",
+      "status": "ready",
+      "tools": ["get_host_analyzer", "get_host_context", "skill_detect"],
+      "hint": "#host-analysis"
+    },
+    {
+      "id": "usage-guide",
+      "name": "使用说明和案例",
+      "description": "平台怎么用、三则案例和可以怎么提问。用户问使用说明、使用场景、案例，或不知道该问什么时使用。不返回测量数字。",
+      "handler": "local",
+      "status": "ready",
+      "tools": ["get_usage_guide"],
+      "hint": "#guide"
+    },
+    {
+      "id": "community-daily",
+      "name": "社区日报最近 PR",
+      "description": "按模型或特性读取社区日报最近的 PR。数据由 MCP 直接读取公开上游并缓存，不依赖数据组或网页。用户问某模型或特性最近合入了什么时使用；需要立即检查更新时调用 refresh_community_daily。分析性能且 Profiling 已认出模型时，用该模型 id 再查一次，作为社区背景。PR 编号、标题和链接只能来自工具结果，不要编造。",
+      "handler": "local",
+      "status": "ready",
+      "tools": ["search_community_prs", "refresh_community_daily"],
+      "hint": "#community-daily"
+    },
+    {
+      "id": "web-fetch",
+      "name": "网页抓取",
+      "description": "通过平台后端拉取公网 HTTPS 页面/文档纯文本。用户给出链接要摘要或核对在线文档时使用。内容只能来自 fetch_url，不要编造网页内容。",
+      "handler": "local",
+      "status": "ready",
+      "tools": ["fetch_url", "read_fetch"],
+      "hint": ""
+    }
+  ]
+}

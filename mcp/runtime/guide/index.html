@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="zh-CN" class="pae-theme-light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>使用说明和案例 · MCP 工作台</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:">
+<link rel="stylesheet" href="guide.css">
+</head>
+<body>
+<div class="guide-app">
+<nav class="guide-toc" aria-label="目录">
+  <p class="toc-title">目录</p>
+  <a href="#overview">工作台总览</a>
+  <a href="#groups">建数据组</a>
+  <a href="#profiling">挂 Profiling</a>
+  <a href="#sources">补齐数据源</a>
+  <a href="#workload">看负载</a>
+  <a href="#kv">算显存</a>
+  <a href="#scheduler">做调度仿真</a>
+  <a href="#host">看 Host</a>
+  <a href="#model-structure">模型结构分析</a>
+  <a href="#daily">社区日报</a>
+  <a href="#assistant">在 MCP 客户端提问</a>
+  <a href="#scenarios">可以怎么问</a>
+</nav>
+<main class="guide">
+  <header>
+    <h1>使用说明和案例</h1>
+    <p class="lead">先建数据组并添加本次分析的文件，再按任务打开工具。案例配图沿用网页版界面，操作步骤以本页的 MCP 工作台指引为准。算子耗时、显存与延迟示例均对应所示样本。</p>
+  </header>
+
+  <section id="overview">
+    <h2>工作台总览</h2>
+    <p>在「工作台」管理数据组，从下方「分析工具」打开 AI负载分析、显存计算、调度仿真、Host分析或模型结构分析。打开分析页后，用顶部的「← 工作台」返回。</p>
+    <ol class="flow flow-single">
+      <li class="step">
+        <div class="shot"><img src="img/overview.png" alt="左导航、中间页面、右侧分析助手"></div>
+        <p class="cap"><span class="n">1</span><span>网页版案例界面示意：分析图表和源文件对应同一次测试。MCP 版从工作台的分析工具打开相应功能。</span></p>
+      </li>
+    </ol>
+  </section>
+
+  <section id="groups">
+    <h2>建数据组</h2>
+    <p>每个框是一组相关联的数据。同一时间选中一组，负载、调度和 Host 页面会优先读取该组已挂载的输入。</p>
+    <ol class="flow">
+      <li class="step">
+        <div class="shot"><img src="img/group-1.png" alt="工作台右侧的新建数据组按钮"></div>
+        <p class="cap"><span class="n">1</span><span>点击「＋ 新建数据组」，填写名称并确认。</span></p>
+      </li>
+      <li class="step">
+        <div class="shot"><img src="img/group-2.png" alt="点进新建的数据组卡片"></div>
+        <p class="cap"><span class="n">2</span><span>要切换已有数据组，在该组卡片点击「选中」。</span></p>
+      </li>
+      <li class="step">
+        <div class="shot"><img src="img/group-3.png" alt="当前生效的数据组"></div>
+        <p class="cap"><span class="n">3</span><span>这一组生效。之后添加的数据源和打开的分析页都使用它。</span></p>
+      </li>
+    </ol>
+  </section>
+
+  <section id="profiling">
+    <h2>挂 Profiling</h2>
+    <p>整模型停在直接含 <code>ASCEND_PROFILER_OUTPUT</code> 的那一层。多卡时停在含多个 <code>dp*_pp*_…_ascend_pt</code> 子目录的那一层。不要选更上一层无关父目录，也不要选进 <code>ASCEND_PROFILER_OUTPUT</code> 里面。</p>
+    <ol class="flow">
+      <li class="step">
+        <div class="shot"><img src="img/profiling-1.png" alt="数据组里打开添加 Profiling"></div>
+        <p class="cap"><span class="n">1</span><span>在当前组点击「＋ 添加数据」，选择「Profiling」，可导入目录、ZIP 或单份 kernel_detail*.csv。</span></p>
+      </li>
+      <li class="step">
+        <div class="shot"><img src="img/profiling-2.png" alt="选中含 ASCEND_PROFILER_OUTPUT 的目录层"></div>
+        <p class="cap"><span class="n">2</span><span>多卡数据选各 rank 目录的共同父目录，分析页会按卡组织算子明细。</span></p>
+      </li>
+      <li class="step">
+        <div class="shot"><img src="img/profiling-3.png" alt="组卡片上出现 Profiling"></div>
+        <p class="cap"><span class="n">3</span><span>组卡片上出现 Profiling，后面是所选目录名。</span></p>
+      </li>
+    </ol>
+  </section>
+
+  <section id="sources">
+    <h2>补齐同组数据源</h2>
+    <p>调度用的材料加在同一组里：服务化日志、请求分布图、实测结果。请求分布图是 aisbench 导出的 Plotly HTML（<code>.html</code> / <code>.htm</code>），不是截图。PD 混部挂一份服务化日志；PD 分离分别挂 P 节点和 D 节点日志。</p>
+    <ol class="flow">
+      <li class="step">
+        <div class="shot"><img src="img/sources-1.png" alt="添加服务化日志、请求分布图或实测结果"></div>
+        <p class="cap"><span class="n">1</span><span>在同一组的添加里选择服务化日志、请求分布图或实测结果。</span></p>
+      </li>
+      <li class="step">
+        <div class="shot"><img src="img/sources-2.png" alt="选择 PD 混部或 PD 分离"></div>
+        <p class="cap"><span class="n">2</span><span>调度仿真页会标出当前部署形态，例如 PD混部。分离时分别挂 P 节点日志和 D 节点日志。</span></p>
+      </li>
+      <li class="step">
+        <div class="shot"><img src="img/sources-3.png" alt="请求分布图选择 Plotly HTML"></div>
+        <p class="cap"><span class="n">3</span><span>请求分布图选择 Plotly HTML。组卡片上出现对应的数据源。</span></p>
+      </li>
+    </ol>
+  </section>
+
+  <section id="workload">
+    <h2>看负载</h2>
+    <h3 class="subhead">使用说明</h3>
+    <p>当前组已经挂上 Profiling 之后，打开 AI负载分析，看模型分层和算子耗时。</p>
+    <ol class="flow">
+      <li class="step">
+        <div class="shot"><img src="img/workload-1.png" alt="网页版 AI负载分析入口示例"></div>
+        <p class="cap"><span class="n">1</span><span>在 MCP 工作台点击「AI负载分析」。当前组已挂 Profiling 时，左侧第一张是模型架构。</span></p>
+      </li>
+      <li class="step">
+        <div class="shot"><img src="img/workload-2.png" alt="模型分层和 Prefill Decode 条"></div>
+        <p class="cap"><span class="n">2</span><span>按层查看，并看 Prefill 条。这张卡是 GLM5.1 的前 20 层。</span></p>
+      </li>
+      <li class="step">
+        <div class="shot"><img src="img/workload-3.png" alt="算子耗时表"></div>
+        <p class="cap"><span class="n">3</span><span>在算子耗时表里看当前范围的算子和耗时。</span></p>
+      </li>
+    </ol>
+    <h3 class="subhead">案例</h3>
+    <article class="case" id="case-profiling">
+      <p class="case-kicker">Profiling</p>
+      <h3>一次推理慢在哪一层</h3>
+      <div class="case-row">
+        <h4>使用场景</h4>
+        <p>压测或一次请求跑完之后，要看时间花在 Prefill 还是 Decode、哪一层、哪类算子。例如 GLM 前 20 层里，注意力和 MoE 谁更重；某一层 Decode 比 Prefill 慢，要确认是算子换了，还是只是调用次数变了。</p>
+      </div>
+      <div class="case-row">
+        <h4>页面上能看什么</h4>
+        <ul>
+          <li>模型按层排开。点一层，结构树、算子条和耗时表一起切到这一层。</li>
+          <li>模块耗时条按注意、MoE、FFN 等汇总，并按 Prefill、Decode 的 chunk 分开。</li>
+          <li>算子表可以停在当前范围，也可以切到所在 chunk 或整份文件。</li>
+        </ul>
+      </div>
+      <div class="case-row">
+        <h4>好处</h4>
+        <p>使用本地导入时，<code>kernel_details.csv</code> 在浏览器内解析。层、chunk 和算子在同一张视图里，不用自己在 CSV 里筛。结果绑在当前数据组上，换一组就是另一次 Profiling。</p>
+      </div>
+      <div class="case-row">
+        <h4>和助手一起用</h4>
+        <div>
+          <p>当前组挂上 Profiling 后，在接入 PAE MCP 的客户端问「当前数据组 Prefill 最耗时的算子是哪些」。这份 GLM5.1 单卡数据上，助手按整份文件回答：最耗时的是 AivKernel（729 次，412.7 ms），并说明只有 Prefill、覆盖前 20/78 层。目录还没挂上时，先回工作台添加，不编耗时。</p>
+          <div class="shot talk"><img src="img/agent-workload.png" alt="助手根据已挂载的 GLM5.1 Profiling 列出 Prefill 最耗时算子"></div>
+        </div>
+      </div>
+    </article>
+  </section>
+
+  <section id="kv">
+    <h2>算显存</h2>
+    <h3 class="subhead">使用说明</h3>
+    <p>打开「显存计算」，先核对模型、芯片、TP、DP 和输入输出长度。页面会尝试用当前组的 Profiling 或服务化日志预填模型和参数。</p>
+    <ol class="flow">
+      <li class="step">
+        <div class="shot"><img src="img/kv-1.png" alt="显存计算页已按 Profiling 预填模型"></div>
+        <p class="cap"><span class="n">1</span><span>打开显存计算。还没挂 Profiling 时，页面会标明这些参数是模型参考默认值。</span></p>
+      </li>
+      <li class="step">
+        <div class="shot"><img src="img/kv-2.png" alt="修改显存计算参数"></div>
+        <p class="cap"><span class="n">2</span><span>按需要改参数，例如输入长度。</span></p>
+      </li>
+      <li class="step">
+        <div class="shot"><img src="img/kv-3.png" alt="每 rank 的 KV、权重与并发估算"></div>
+        <p class="cap"><span class="n">3</span><span>查看 KV Cache、并发和每 token 大小这些估算。</span></p>
+      </li>
+    </ol>
+    <h3 class="subhead">案例</h3>
+    <article class="case" id="case-kv">
+      <p class="case-kicker">KV Cache</p>
+      <h3>这套卡还能放多少 KV</h3>
+      <div class="case-row">
+        <h4>使用场景</h4>
+        <p>定卡数、并行度，或准备把上下文拉长之前，要估每张卡还能放多少 KV、并发大概是多少。例如已经有服务化日志，想按日志里的模型、TP 和显存利用率，把输入改成 8192 再估一次。</p>
+      </div>
+      <div class="case-row">
+        <h4>页面上能看什么</h4>
+        <ul>
+          <li>模型、设备、卡数、TP 和输入长度。挂了 Profiling 或服务化日志时，这些项已经按当前组预填，并标明来源。</li>
+          <li>可用 KV、KV 池、每 token 大小和并发估算。</li>
+          <li>显存从设备容量扣掉权重和激活之后，还剩多少给 KV。</li>
+        </ul>
+      </div>
+      <div class="case-row">
+        <h4>好处</h4>
+        <p>公式在浏览器里算，改长度或并行度就能对比，不必先改服务再压一轮。服务化日志挂上后，按日志里的显存记录算，不必先手填一套名义值。</p>
+      </div>
+      <div class="case-row">
+        <h4>和助手一起用</h4>
+        <div>
+          <p>问「按现在的卡数和 TP，每 rank 还能放多少 KV」或「输入长度改成 8192，并发大概是多少」。助手用显存计算同一套公式取值。已经挂了服务化日志时，会用日志里的模型和并行度。GiB 和并发只引用这次计算的结果。</p>
+          <div class="shot talk"><img src="img/agent-kv.png" alt="助手按日志预填的 Qwen3.5-27B 估算输入 8192 时每 rank 可用 KV"></div>
+        </div>
+      </div>
+    </article>
+  </section>
+
+  <section id="scheduler">
+    <h2>做调度仿真</h2>
+    <h3 class="subhead">使用说明</h3>
+    <p>在工作台挂载请求分布图后打开「调度仿真」。日志提供服务化基准，实测结果可用于校准。保留初始参数作为基线，再改 mnbt 或 mns，比对 TTFT、TPOT、完成数和请求时间线。</p>
+    <ol class="flow">
+      <li class="step">
+        <div class="shot"><img src="img/scheduler-1.png" alt="导入日志、请求分布图和实测结果"></div>
+        <p class="cap"><span class="n">1</span><span>工作台样例可使用 log2.log、gsm8kdataset_plot.html 和 aisbench.log。PD 混部用一份服务化日志。</span></p>
+      </li>
+      <li class="step">
+        <div class="shot"><img src="img/scheduler-2.png" alt="日志基准 mnbt 4096、mns 128、TP 2"></div>
+        <p class="cap"><span class="n">2</span><span>参数旁边是日志基准：mnbt 4096，mns 128，TP 2。改数字后会按新值重算。</span></p>
+      </li>
+      <li class="step">
+        <div class="shot"><img src="img/scheduler-3.png" alt="仿真 TTFT、TPOT 与 aisbench 观测对照"></div>
+        <p class="cap"><span class="n">3</span><span>指标卡是当前参数下的仿真，下面一行对照 aisbench 观测。</span></p>
+      </li>
+    </ol>
+    <h3 class="subhead">案例</h3>
+    <article class="case" id="case-scheduler">
+      <p class="case-kicker">调度仿真</p>
+      <h3>把 mnbt 从 4096 调到 8192</h3>
+      <div class="case-row">
+        <h4>使用场景</h4>
+        <p>Qwen3.5-27B 的启动日志里 mnbt 是 4096、mns 是 128、TP 是 2。再压一轮之前，想先看把 mnbt 调到 8192 时，TTFT、TPOT 和完成数往哪边走，以及和 aisbench 观测差在哪。</p>
+      </div>
+      <div class="case-row">
+        <h4>页面上能看什么</h4>
+        <ul>
+          <li>三份文件导入后，服务化参数标出日志基准。</li>
+          <li>指标卡给出仿真的 TTFT、TPOT、E2EL 和完成数，并对照 aisbench 观测。</li>
+          <li>这份数据在 mnbt 4096 时完成 165 / 168；调到 8192 后完成 168 / 168，TPOT 从 968ms 到 993ms，TTFT 均值仍是 15.39s。</li>
+        </ul>
+      </div>
+      <div class="case-row">
+        <h4>好处</h4>
+        <p>改一个参数就在浏览器里重算，可以在压测前比较方案。试算使用当前组的输入，仿真结果用于判断参数变化的方向。</p>
+      </div>
+      <div class="case-row">
+        <h4>和助手一起用</h4>
+        <div>
+          <p>问「把 mnbt 从 4096 调到 8192，TTFT 和 TPOT 会怎么变」。助手用调度仿真跑两遍再对比，并说明这是调度模型的方向，不是下一轮压测的绝对值。没有请求分布图时，先回去导入，不编时延。</p>
+          <div class="shot talk"><img src="img/agent-scheduler.png" alt="助手比较 mnbt 4096 和 8192 的 TTFT 与 TPOT"></div>
+        </div>
+      </div>
+    </article>
+  </section>
+
+  <section id="host">
+    <h2>看 Host</h2>
+    <h3 class="subhead">使用说明</h3>
+    <p>在工作台添加「Host CPU 文件」后打开「Host分析」，也可在分析页直接导入本机 ftrace、perf script、tracing JSON 或 XLSX / CSV。对话中可用 <code>get_host_analyzer</code> 获取同一分析页。下面三张图使用样本 <code>sample.ftrace</code>。</p>
+    <ol class="flow">
+      <li class="step">
+        <div class="shot"><img src="img/host-1.png" alt="页头显示已打开的 sample.ftrace"></div>
+        <p class="cap"><span class="n">1</span><span>选中 trace 后，页头出现文件名。这里是 sample.ftrace。</span></p>
+      </li>
+      <li class="step">
+        <div class="shot"><img src="img/host-2.png" alt="python 和 kworker 的运行时长"></div>
+        <p class="cap"><span class="n">2</span><span>按运行时长看线程。这份 trace 里是 python 64.0 ms、kworker 10.0 ms。</span></p>
+      </li>
+      <li class="step">
+        <div class="shot"><img src="img/host-3.png" alt="python 的抢占、资源等待和迁移"></div>
+        <p class="cap"><span class="n">3</span><span>点进 python。pid 100 被抢占和资源等待都是 18.2%，CPU 间迁移 1 次。</span></p>
+      </li>
+    </ol>
+    <h3 class="subhead">案例</h3>
+    <article class="case" id="case-host">
+      <p class="case-kicker">Host</p>
+      <h3>python 被抢占了多久</h3>
+      <div class="case-row">
+        <h4>使用场景</h4>
+        <p>拿到一份约 90ms 的 ftrace，想确认 python 有没有被别的线程切走、有没有迁到另一颗 CPU。这份样例里没有 vLLM 线程，适合先看解析结果长什么样。</p>
+      </div>
+      <div class="case-row">
+        <h4>页面上能看什么</h4>
+        <ul>
+          <li>线程列表按运行时长排列。python 在前，kworker 在后。</li>
+          <li>点进 python 后，pid 100 的被抢占、资源等待标红，都是 10.0 ms、18.2%。</li>
+          <li>同一行能看到 CPU 间迁移 1 次。再到「CPU 调度时间线」筛选 CPU、放大并移动到对应时段，查看运行、空闲和中断区间。</li>
+        </ul>
+      </div>
+      <div class="case-row">
+        <h4>好处</h4>
+        <p>可直接在浏览器本地打开 trace，也可使用工作台挂载的文件。超过 10% 的抢占和资源等待会标红，便于定位需要查看的 PID。</p>
+      </div>
+      <div class="case-row">
+        <h4>和助手一起用</h4>
+        <div>
+          <p>问「python 被抢占了多久、CPU 迁移有多少次」。助手读取当前已解析的 trace。这份 sample.ftrace 上，被抢占是 10 ms，CPU 迁移 1 次。时长只引用解析结果。</p>
+          <div class="shot talk"><img src="img/agent-host.png" alt="助手回答 python 被抢占 10 毫秒、CPU 迁移 1 次"></div>
+        </div>
+      </div>
+    </article>
+  </section>
+
+  <section id="model-structure">
+    <h2>模型结构分析</h2>
+    <p>在工作台打开「模型结构分析」，选择模型和已收录的版本。可切换层组、展开融合算子，查看张量形状与算子源码说明。</p>
+    <article class="case" id="case-model-structure">
+      <h3>核对 GLM-5.3 的注意力路径</h3>
+      <p>选择 GLM-5.3 和目标版本，在模型图里定位注意力层，展开融合算子，查看前向路径的输入与输出形状。需要保存或在对话中打开时，调用 <code>get_model_structure</code> 读取 HTML 资源。</p>
+    </article>
+  </section>
+
+  <section id="daily">
+    <h2>社区日报</h2>
+    <h3 class="subhead">使用说明</h3>
+    <p>社区日报不占用数据组。在 MCP 客户端用 <code>search_community_prs</code> 按模型、特性和时间窗查询近期 PR；MCP 直接读取公开上游并自动缓存，上游失败时回退最近一次成功数据。需要立即检查更新时调用 <code>refresh_community_daily</code>。下方配图是网页版社区日报的信息布局示例。</p>
+    <ol class="flow">
+      <li class="step">
+        <div class="shot"><img src="img/daily-1.png" alt="模型总览：模型家族和早报"></div>
+        <p class="cap"><span class="n">1</span><span>模型总览。左边按家族列出模型，并标出本月合入条数；右边是连续三天的早报。</span></p>
+      </li>
+      <li class="step">
+        <div class="shot"><img src="img/daily-2.png" alt="DeepSeek V4 Flash 的本月合入"></div>
+        <p class="cap"><span class="n">2</span><span>点进一个模型，例如 DeepSeek V4 Flash，按修复、功能、性能看本月合入和仍在讨论的条目。</span></p>
+      </li>
+      <li class="step">
+        <div class="shot"><img src="img/daily-3.png" alt="KV 缓存卸载到 CPU 的原理图"></div>
+        <p class="cap"><span class="n">3</span><span>特性介绍里打开原理解读。KV 缓存卸载到 CPU 会给出原理图、说明和文档入口。</span></p>
+      </li>
+    </ol>
+    <h3 class="subhead">案例</h3>
+    <article class="case" id="case-daily">
+      <p class="case-kicker">社区日报</p>
+      <h3>开一个特性之前先看社区怎么写</h3>
+      <div class="case-row">
+        <h4>使用场景</h4>
+        <p>准备开图模式、KV 卸载、专家并行或投机解码之前，先看这个特性在 vLLM-Ascend 里怎么工作、自己的模型是否支持、最近有没有相关 Issue。版本评估时，也可以先看近期合入了什么。</p>
+      </div>
+      <div class="case-row">
+        <h4>网页版信息布局</h4>
+        <ul>
+          <li>模型总览：各模型对特性的支持标记。</li>
+          <li>特性介绍：一句原理、示意图，以及对应文档。</li>
+          <li>Issue 总览：按缺陷、功能、性能等分类。</li>
+          <li>社区状态：近期 PR 合入和新增 Issue。</li>
+        </ul>
+      </div>
+      <div class="case-row">
+        <h4>好处</h4>
+        <p>MCP 自动维护最新数据，不需要上传文件或启动网页服务，可直接把社区进展与本组 Profiling 或显存结果对照。</p>
+      </div>
+      <div class="case-row">
+        <h4>和助手一起用</h4>
+        <div>
+          <p>PR 编号、标题、链接和分类以工具返回为准，助手不编造。Issue 数量和支持标记不在本轮 PR 查询结果内。社区背景可以与本组 Profiling 或显存结果对照，本地 GiB 仍由显存计算给出。</p>
+          <div class="shot talk"><img src="img/agent-daily.png" alt="助手说明模型总览和特性介绍分别看什么，以及怎么和显存计算配合"></div>
+        </div>
+      </div>
+    </article>
+  </section>
+
+  <section id="assistant">
+    <h2>在 MCP 客户端提问</h2>
+    <p>连接同一个 PAE MCP 实例后，可在客户端对话里直接提问。先用 <code>get_workbench</code> 核对当前组，也可在工具参数中指定组标识。下面是原网页版助手的提问示例。</p>
+    <ol class="flow">
+      <li class="step">
+        <div class="shot"><img src="img/assistant-1.png" alt="知晓风险并继续"></div>
+        <p class="cap"><span class="n">1</span><span>网页版示例：打开分析助手。</span></p>
+      </li>
+      <li class="step">
+        <div class="shot"><img src="img/assistant-2.png" alt="在任意页向分析助手提问"></div>
+        <p class="cap"><span class="n">2</span><span>示例：先说清要分析哪组数据，再提出具体问题。</span></p>
+      </li>
+    </ol>
+  </section>
+
+  <section id="scenarios">
+    <h2>可以怎么问</h2>
+    <p>接入同一个 MCP 工作台的客户端可以按当前组提问。下面是可以直接问的句子。还没挂上对应数据时，助手会先告诉你去工作台哪一步，不会编数字。</p>
+    <ul class="scenarios">
+      <li><b>看负载</b>当前组已挂 Profiling。问「Prefill 最耗时的算子是哪些」或「这一层 Decode 比 Prefill 慢在哪里」。</li>
+      <li><b>算显存</b>问「按现在的卡数和 TP，每 rank 还能放多少 KV」。改长度时可以说「输入长度改成 8192，并发大概是多少」。</li>
+      <li><b>做调度仿真</b>当前组已挂请求分布图。问「把 mnbt 从 4096 调到 8192，TTFT 和 TPOT 会怎么变」，也可以问和 aisbench 实测差多少。</li>
+      <li><b>看 Host</b>已导入 trace 或解析表。问「python3 被抢占了多久、CPU 迁移有多少次」或「哪条 vLLM 线程运行最久」。</li>
+    </ul>
+  </section>
+</main>
+</div>
+<script>
+document.querySelectorAll('.shot img').forEach(function (img) {
+  function miss() {
+    var step = img.closest('.step');
+    if (step) step.classList.add('is-missing');
+  }
+  img.addEventListener('error', miss);
+  if (img.complete && img.naturalWidth === 0) miss();
+});
+(function () {
+  var scroller = document.querySelector('.guide');
+  var links = Array.prototype.slice.call(document.querySelectorAll('.guide-toc a'));
+  var sections = links.map(function (a) {
+    return document.getElementById((a.getAttribute('href') || '').replace(/^#/, ''));
+  }).filter(Boolean);
+  function mark() {
+    if (!scroller || !sections.length) return;
+    var top = scroller.getBoundingClientRect().top;
+    var current = sections[0];
+    sections.forEach(function (sec) {
+      if (sec.getBoundingClientRect().top - top <= 28) current = sec;
+    });
+    links.forEach(function (a) {
+      var active = a.getAttribute('href') === '#' + current.id;
+      a.classList.toggle('is-on', active);
+      if (active) a.setAttribute('aria-current', 'location');
+      else a.removeAttribute('aria-current');
+    });
+  }
+  links.forEach(function (a) {
+    a.addEventListener('click', function (e) {
+      var sec = document.getElementById((a.getAttribute('href') || '').replace(/^#/, ''));
+      if (!sec || !scroller) return;
+      e.preventDefault();
+      var y = sec.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop - 12;
+      scroller.scrollTo({ top: y, behavior: 'smooth' });
+    });
+  });
+  window.paePageContext = function () {
+    const current = links.find(link => link.getAttribute("aria-current") === "location");
+    return { ready: Boolean(current), params: {
+      section: current?.getAttribute("href")?.slice(1), heading: current?.textContent?.trim(),
+    } };
+  };
+  if (scroller) scroller.addEventListener('scroll', mark, { passive: true });
+  mark();
+})();
+</script>
+</body>
+</html>

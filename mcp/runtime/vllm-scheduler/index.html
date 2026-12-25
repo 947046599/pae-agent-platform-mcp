@@ -1,0 +1,567 @@
+<!DOCTYPE html>
+<html lang="zh-CN" class="pae-theme-light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>vLLM-Ascend 调度仿真</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 13px/1.5 system-ui, "Microsoft YaHei", "PingFang SC", sans-serif; color: #3c4043; background: #f5f6f8; }
+  header { display: flex; align-items: center; gap: 16px; background: #fff; border-bottom: 1px solid #e3e5e9; padding: 10px 16px; flex-wrap: wrap; }
+  header h1 { font-size: 16px; margin: 0; color: #1f2328; white-space: nowrap; }
+  select, input[type=number], input[type=text] { font: inherit; padding: 4px 8px; border: 1px solid #c5cad2; border-radius: 6px; background: #fff; color: #3c4043; }
+  select:focus, input:focus { outline: 2px solid #bcd3f5; border-color: #4e79a7; }
+  button { font: inherit; padding: 5px 14px; border: 1px solid #c5cad2; border-radius: 6px; background: #fff; cursor: pointer; color: #3c4043; }
+  button:hover { background: #f0f3f7; }
+  button.primary { background: #4e79a7; border-color: #4e79a7; color: #fff; }
+  button.primary:hover { background: #40688f; }
+
+  /* ---- 导入区 ---- */
+  #importBar { background: #fff; border-bottom: 1px solid #e3e5e9; padding: 10px 16px; }
+  #importBar .dzRow { display: flex; gap: 12px; flex-wrap: wrap; }
+  .dropzone { flex: 1; min-width: 240px; position: relative; border: 2px dashed #c5cad2; border-radius: 8px; padding: 12px 14px; text-align: center; cursor: pointer; color: #6b7075; transition: all .15s; }
+  .dropzone b { color: #3c4043; }
+  .dropzone .hint { font-size: 11px; color: #9aa0a6; margin-top: 2px; }
+  .dropzone.over { border-color: #c2410c; background: #fff7ed; }
+  /* 已导入标记 + 清除按钮（导入成功后出现；按钮不触发文件选择） */
+  .dropzone .dzFile { margin-top: 6px; font-size: 12px; font-weight: 600; color: #15803d; }
+  .dropzone .dzClear { position: absolute; top: 6px; right: 8px; border: 1px solid #d0d5db; background: #fff; color: #6b7075; border-radius: 4px; font-size: 11px; line-height: 1; padding: 4px 8px; cursor: pointer; }
+  .dropzone .dzClear:hover { border-color: #c2410c; color: #c2410c; background: #fff7ed; }
+  .pdModeRow { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; font-size: 12px; color: #3c4043; }
+  .pdModeLabel { font-weight: 600; color: #1f2328; }
+  .pdSeg { display: inline-flex; border: 1px solid #c5cad2; border-radius: 8px; overflow: hidden; background: #fff; }
+  .pdSeg label { margin: 0; cursor: pointer; }
+  .pdSeg input { position: absolute; opacity: 0; pointer-events: none; }
+  .pdSeg span { display: block; padding: 5px 14px; color: #6b7075; }
+  .pdSeg label + label span { border-left: 1px solid #c5cad2; }
+  .pdSeg input:checked + span { background: #4e79a7; color: #fff; }
+  .pdModeHint { font-size: 11px; color: #9aa0a6; }
+  #logDropColocated { flex: 1; min-width: 240px; display: flex; }
+  #logDropColocated .dropzone { flex: 1; }
+  #logDropDisagg { flex: 2; min-width: 480px; display: flex; gap: 12px; }
+  #logDropDisagg[hidden], #logDropColocated[hidden] { display: none !important; }
+  #logDropDisagg .dropzone { flex: 1; min-width: 200px; }
+  .parBlock { margin: 4px 0 12px; padding: 8px 0 2px; border-top: 1px solid #e8eaed; }
+  .panel-title + .parBlock { border-top: none; padding-top: 0; }
+  .parHead { font-size: 12px; font-weight: 600; color: #4e6a8f; margin: 2px 0 6px; }
+  .parGrid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
+  .parGrid .field { margin: 6px 0; }
+  .parGrid input[type=number] { width: 100%; }
+  #logSummary { margin-top: 8px; font-size: 12px; color: #6b7075; line-height: 1.9; }
+  #logSummary .err { color: #c62828; }
+  #logSummary .lg { display: inline-flex; margin-right: 16px; white-space: nowrap; }
+  #logSummary .lg i { font-style: normal; color: #9aa0a6; margin-right: 5px; }
+
+  /* ---- 主区 ---- */
+  main { display: flex; align-items: flex-start; }
+  aside { width: 344px; flex-shrink: 0; background: #e9edf2; border-right: 1px solid #dde2e9; padding: 12px; position: sticky; top: 0; max-height: 100vh; overflow-y: auto; }
+  section#charts { flex: 1; padding: 14px; min-width: 0; }
+  @media (max-width: 720px) {
+    main { display: block; }
+    aside { position: static; width: 100%; max-height: none; border-right: 0; }
+    .field .fl { flex-wrap: wrap; }
+    .field input[type=range] { min-width: 0; }
+    #logDropDisagg { min-width: 0; flex-wrap: wrap; }
+    #obsPanel { overflow-x: auto; }
+  }
+
+  /* 左侧模块卡片：明显分区 */
+  .panel { background: #fff; border: 1px solid #d3d9e2; border-radius: 10px; padding: 10px 12px 2px; margin-bottom: 12px; box-shadow: 0 1px 3px rgba(31, 42, 60, 0.07); }
+  .panel > .panel-title { margin: 2px 0 8px; padding-bottom: 7px; border-bottom: 1px solid #e8eaed; }
+  details.panel { padding: 0; overflow: hidden; }
+  details.panel > summary { padding: 9px 12px; background: #f7f9fb; border-bottom: 1px solid #e8eaed; }
+  details.panel[open] > summary { border-bottom: 1px solid #e2e6ec; }
+  details.panel > *:not(summary) { padding-left: 12px; padding-right: 12px; }
+  details.panel > .btnRow, details.panel > #wlInfo { margin-left: 0; margin-right: 0; }
+  details.panel .field { margin: 9px 0; }
+
+  .panel-title { font-size: 13px; font-weight: 600; margin: 4px 0 10px; color: #1f2328; display: flex; align-items: center; flex-wrap: wrap; }
+  .panel-title .tag { font-size: 10px; font-weight: 400; color: #9aa0a6; margin-left: 6px; }
+  .resetBtn { margin-left: auto; font-size: 11px; font-weight: 400; padding: 1px 8px; border: 1px solid #c5cad2; border-radius: 4px; background: #fff; color: #6b7075; cursor: pointer; line-height: 1.6; white-space: nowrap; }
+  .resetBtn:hover { background: #f0f3f7; color: #3c4043; border-color: #aab2bd; }
+  .field { margin: 10px 0; }
+  .field .fl { font-size: 12px; margin-bottom: 4px; display: flex; justify-content: space-between; }
+  .field .fl code { font: 11px Consolas, monospace; color: #4e6a8f; background: #f0f3f7; padding: 0 4px; border-radius: 3px; }
+  .field .fl .pname { font: 600 12px Consolas, monospace; color: #2c3e50; background: #eef2f7; padding: 1px 6px; border-radius: 4px; }
+  .pbase { margin-left: auto; font-size: 11px; color: #9aa0a6; white-space: nowrap; padding-left: 8px; }
+  .pbase.set { color: #4e6a8f; }
+  .pbase.diff { color: #c2410c; font-weight: 600; }
+  .field .fr { display: flex; gap: 8px; align-items: center; }
+  .field input[type=number] { width: 110px; }
+  .field input[type=range] { flex: 1; }
+  .field .fh { font-size: 11px; color: #9aa0a6; margin-top: 3px; }
+  summary { cursor: pointer; font-size: 12px; font-weight: 600; color: #3c4043; user-select: none; display: flex; align-items: center; }
+  summary .tag { font-weight: 400; color: #9aa0a6; }
+  summary .resetBtn { margin-left: 8px; }
+  .ckrow { display: flex; align-items: center; gap: 6px; margin: 8px 0; font-size: 12px; }
+  .ckrow input { margin: 0; }
+  .ckrow input[type=number] { width: 90px; margin-left: auto; }
+  .btnRow { display: flex; gap: 8px; margin: 12px 0; flex-wrap: wrap; }
+  .wi { font-size: 11px; color: #6b7075; margin: 3px 0; line-height: 1.7; }
+  #baseInfo { font-size: 11px; color: #4e6a8f; margin-top: 6px; line-height: 1.6; }
+  #warnings { margin-top: 10px; }
+  .warn { background: #fff7ed; border: 1px solid #fdba74; color: #9a3412; font-size: 11px; padding: 6px 9px; border-radius: 6px; margin: 4px 0; line-height: 1.6; }
+
+  /* ---- 图表区 ---- */
+  #banner { background: #fef2f2; border: 1px solid #fca5a5; color: #991b1b; padding: 10px 14px; border-radius: 8px; margin-bottom: 12px; font-size: 12px; }
+  #banner .bw { margin-top: 4px; color: #b91c1c; }
+  #simPrecision { background: #f4f7fb; border: 1px solid #d3d9e2; color: #3c4043; padding: 8px 12px; border-radius: 8px; margin-bottom: 12px; font-size: 12px; line-height: 1.6; }
+  #simPrecision b { color: #1f2328; }
+  #simPrecision.hy { background: #eef6f0; border-color: #b7d4c0; }
+  #cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 142px), 1fr)); gap: 8px; margin-bottom: 2px; }
+  .card { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; background: #fff; border: 1px solid #e3e5e9; border-radius: 8px; padding: 7px 9px; overflow-wrap: anywhere; }
+  .card .clt { font-size: 11px; color: #6b7075; }
+  .card .cv { font-size: 18px; font-weight: 650; color: #1f2328; margin: 1px 0; }
+  .card .cs { font-size: 11px; color: #9aa0a6; }
+  .card .clb { display: flex; flex-wrap: wrap; gap: 3px; max-width: 100%; margin-top: 4px; }
+  .card .cd { max-width: 100%; font-size: 10.5px; line-height: 15px; padding: 0 5px; border-radius: 8px; }
+  .card .cd.up { color: #b02a2a; background: #fbe9e9; }
+  .card .cd.down { color: #1a7a2e; background: #e2f4e4; }
+  .card .cd.flat { color: #5a6472; background: #eef1f4; }
+  .card.key { border-color: #4e79a7; border-width: 1.5px; background: #f2f7fc; box-shadow: 0 1px 4px rgba(78, 121, 167, 0.2); }
+  .card.key .clt { color: #33608d; font-weight: 600; }
+  .card.key .cv { color: #1f4e79; }
+  .chart-block { background: #fff; border: 1px solid #e3e5e9; border-radius: 8px; padding: 10px 12px 8px; margin-bottom: 12px; min-width: 0; }
+  .chart-block h3 { font-size: 13px; margin: 0 0 8px; color: #1f2328; font-weight: 600; }
+  .chart-block h3 .tag { font-size: 11px; color: #9aa0a6; font-weight: 400; margin-left: 8px; }
+  /* aisbench 请求分布图数据 / aisbench 测试结果面板：总体小格 + 分位数矩阵表 */
+  #obsPanel, #statsPanel { font-size: 12px; }
+  .obStats { display: flex; flex-wrap: wrap; gap: 8px; margin: 2px 0 10px; }
+  .obStat { flex: 1 1 140px; background: #f7f9fb; border: 1px solid #e8ecf1; border-radius: 7px; padding: 6px 10px; min-width: 130px; }
+  .obStat i { font-style: normal; display: block; font-size: 11px; color: #6b7075; }
+  .obStat b { font-size: 15px; font-weight: 650; color: #1f2328; white-space: nowrap; }
+  /* aisbench 测试结果面板：吞吐小格（Request/Prefill/Input/Output/Total Throughput）与
+     TTFT/TPOT 行均值强调 —— 用户指定的关键对比项 */
+  #statsPanel .obStat.hl { background: #eef5fc; border-color: #b7d3ee; }
+  #statsPanel .obStat.hl b { color: #1f4e79; }
+  #statsPanel .obTable tr.keyRow td.meanCol { background: #dceaf7; box-shadow: inset 0 0 0 1px #4e79a7; color: #17456e; }
+  #statsPanel .obTable tr.keyRow td:first-child { color: #17456e; }
+  .obSec { font-size: 11px; font-weight: 600; color: #4e6a8f; margin: 12px 0 5px; padding-bottom: 3px; border-bottom: 1px solid #e8eaed; }
+  table.obTable { border-collapse: collapse; width: 100%; margin: 2px 0 4px; }
+  .obTable th, .obTable td { border: 1px solid #e4e8ee; padding: 4.5px 12px; text-align: right; white-space: nowrap; }
+  .obTable th { background: #f5f7fa; color: #4e6a8f; font-weight: 600; font-size: 11px; text-align: center; white-space: normal; }
+  .obTable td:first-child { text-align: left; font-weight: 600; color: #3c4043; background: #fafbfc; }
+  .obTable td.num { font-variant-numeric: tabular-nums; }
+  .obTable th.meanCol, .obTable td.meanCol { background: #eef5fc; color: #1f4e79; font-weight: 700; }
+  .obTable th.meanCol { box-shadow: inset 0 -2px 0 #4e79a7; }
+  .obTable tr.meanRow td { background: #eef5fc; color: #1f4e79; font-weight: 700; }
+  .obTable tr.meanRow td:first-child { background: #e4eef8; }
+  .obTable tr:hover td { background: #f2f7fb; }
+  .obTable tr:hover td.meanCol { background: #e6f0fa; }
+  /* aisbench 测试结果面板 */
+  #statsPanel .stEmpty { color: #9aa0a6; padding: 22px 10px; text-align: center; line-height: 2; font-size: 12px; }
+  /* Performance Parameters 同构表（9 列）比观测面板更宽：紧凑 padding + 横向滚动兜底 */
+  #statsPanel { overflow-x: auto; }
+  #statsPanel .obTable th, #statsPanel .obTable td { padding: 4px 7px; }
+  #statsPanel .stAnchor { display: inline-block; background: #f0f7f0; border: 1px solid #cde8cd; color: #2e7d32; font-size: 11px; padding: 2px 9px; border-radius: 6px; margin: 2px 0 4px; line-height: 1.7; }
+  #statsPanel .stNote { font-size: 11px; color: #9aa0a6; margin-top: 8px; line-height: 1.7; }
+  .chart-row { display: flex; gap: 12px; }
+  .chart-row .chart-block { flex: 1; }
+  canvas { display: block; width: 100%; }
+  #gantt { height: 430px; cursor: crosshair; }
+  #conc { height: 210px; }
+  #tokens, #kv { height: 175px; }
+  #histTtft, #histTpot { height: 195px; }
+  .legend { font-size: 11px; color: #6b7075; display: flex; gap: 16px; align-items: center; flex-wrap: wrap; margin-top: 6px; }
+  .legend .chip { display: inline-block; width: 10px; height: 10px; border-radius: 2px; vertical-align: -1px; margin-right: 5px; }
+  .legend .lh { margin-left: auto; color: #9aa0a6; }
+  #tooltip { position: fixed; display: none; background: rgba(43, 47, 54, 0.94); color: #fff; padding: 8px 11px; border-radius: 6px; font-size: 11px; line-height: 1.7; pointer-events: none; z-index: 99; max-width: 360px; }
+  #tooltip b { color: #ffd54f; }
+  footer { padding: 10px 16px 26px; font-size: 11px; color: #9aa0a6; line-height: 1.8; }
+  html.pae-theme-dark body { background:#0b0f14; color:#d7e2ec; }
+  html.pae-theme-dark header, html.pae-theme-dark #importBar,
+  html.pae-theme-dark .panel, html.pae-theme-dark .chart-block, html.pae-theme-dark .card,
+  html.pae-theme-dark aside { background:#0f151c; border-color:#22303e; color:#d7e2ec; }
+  html.pae-theme-dark header h1, html.pae-theme-dark .panel-title, html.pae-theme-dark .chart-block h3,
+  html.pae-theme-dark .card .cv { color:#f3f8ff; }
+  html.pae-theme-dark .dropzone { border-color:#2d4054; color:#9fb2c3; }
+  html.pae-theme-dark select, html.pae-theme-dark input, html.pae-theme-dark button {
+    background:#141c26; border-color:#2d4054; color:#d7e2ec;
+  }
+  html.pae-theme-dark button.primary { background:#2563eb; border-color:#2563eb; color:#fff; }
+  html.pae-theme-dark .pdSeg { background:#141c26; border-color:#2d4054; }
+  html.pae-theme-dark .pdSeg label + label span { border-left-color:#2d4054; }
+  html.pae-theme-dark .pdSeg span { color:#9fb2c3; }
+  html.pae-theme-dark .pdSeg input:checked + span { background:#2563eb; color:#fff; }
+  html.pae-theme-dark .parHead { color:#7cc4ff; }
+  #schedEmpty {
+    display: none; margin: 36px 16px; padding: 36px 24px; text-align: center;
+    background: #fff; border: 1px dashed #c5cad2; border-radius: 12px; color: #6b7075;
+  }
+  #schedEmpty h2 { margin: 0 0 8px; font-size: 18px; color: #1f2328; }
+  #schedEmpty p { margin: 0; font-size: 13px; }
+  #charts.is-waiting #schedEmpty { display: block; }
+  #charts.is-waiting .chart-block { display: none; }
+  html.pae-theme-dark #schedEmpty { background:#0f151c; border-color:#2d4054; color:#9fb2c3; }
+  html.pae-theme-dark #schedEmpty h2 { color:#f3f8ff; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>vLLM-Ascend 调度仿真</h1>
+  <span id="datasetName"></span>
+  <span id="dsInfo" style="font-size:12px;color:#6b7075"></span>
+  <button id="btnResetAll" style="margin-left:auto" title="全部参数 / 工作负载假设 / 基线恢复到初始状态（当前数据集与导入的服务化日志保留）">↺ 恢复初始状态</button>
+</header>
+
+<!-- 数据导入：服务化日志 / aisbench 请求分布图 / aisbench 实测结果 -->
+<div id="importBar">
+  <p id="inputStatus" role="status" style="margin:0 0 8px" hidden></p>
+  <div class="pdModeRow">
+    <span class="pdModeLabel">部署形态</span>
+    <div class="pdSeg" role="group" aria-label="部署形态">
+      <label><input type="radio" name="pdMode" value="colocated" checked><span>PD混部</span></label>
+      <label><input type="radio" name="pdMode" value="disagg"><span>PD分离</span></label>
+    </div>
+    <span class="pdModeHint" id="pdModeHint">混部：一份服务化日志 · P/D 并行策略相同</span>
+  </div>
+  <div class="dzRow">
+    <div id="logDropColocated">
+      <div class="dropzone" id="dropLog">
+        <button type="button" class="dzClear" id="clearLog" hidden title="清除已导入的服务化日志：参数基准失效，服务化参数回到建议值">✕ 清除</button>
+        <b>导入服务化日志</b>（拖放或点击 · .log / .txt 等任意文本）
+        <div class="hint">PD混部 · vllm / vllm-ascend 启动日志 · 识别调度参数与 DP/TP/PP/EP</div>
+        <div class="dzFile" id="dzFileLog" hidden></div>
+      </div>
+      <input type="file" id="fileLog" hidden>
+    </div>
+    <div id="logDropDisagg" hidden>
+      <div class="dropzone" id="dropLogP">
+        <button type="button" class="dzClear" id="clearLogP" hidden title="清除已导入的 P 节点日志">✕ 清除</button>
+        <b>导入 P 节点日志</b>（拖放或点击 · Prefill）
+        <div class="hint">PD分离 · Prefill 节点启动日志 · 填入 P 并行策略</div>
+        <div class="dzFile" id="dzFileLogP" hidden></div>
+      </div>
+      <input type="file" id="fileLogP" hidden>
+      <div class="dropzone" id="dropLogD">
+        <button type="button" class="dzClear" id="clearLogD" hidden title="清除已导入的 D 节点日志">✕ 清除</button>
+        <b>导入 D 节点日志</b>（拖放或点击 · Decode）
+        <div class="hint">PD分离 · Decode 节点启动日志 · 填入 D 并行策略</div>
+        <div class="dzFile" id="dzFileLogD" hidden></div>
+      </div>
+      <input type="file" id="fileLogD" hidden>
+    </div>
+    <div class="dropzone" id="dropPlot">
+      <button type="button" class="dzClear" id="clearPlot" hidden title="清除导入的请求分布图数据集：从下拉中移除，回到内置示例">✕ 清除</button>
+      <b>导入 aisbench 请求分布图</b>（拖放或点击 · .html）
+      <div class="hint">Plotly 分布图 HTML · 解析每请求到达 / TTFT / Decode 时长与并发曲线，作为仿真负载与「aisbench 请求分布图数据」面板的数据来源</div>
+      <div class="dzFile" id="dzFilePlot" hidden></div>
+    </div>
+    <input type="file" id="filePlot" hidden accept=".html,.htm">
+    <div class="dropzone" id="dropStats">
+      <button type="button" class="dzClear" id="clearStats" hidden title="清除已导入的实测结果：面板回占位，实测锚定的参数回默认假设">✕ 清除</button>
+      <b>导入 aisbench 实测结果</b>（拖放或点击 · .md / .txt / .log / 图片）
+      <div class="hint">压测结果文本（markdown 表格或键值行）· 提取 E2E / TPOT / Input·Output Tokens 统计与总体吞吐 → 右侧「aisbench 测试结果」面板 · 含 TPOT / Input·Output Tokens 时自动锚定步时与 ISL / OSL · 图片无法提取数值</div>
+      <div class="dzFile" id="dzFileStats" hidden></div>
+    </div>
+    <input type="file" id="fileStats" hidden accept=".txt,.log,.md,.markdown,.csv,.png,.jpg,.jpeg,.gif,.bmp,.webp">
+  </div>
+  <div id="logSummary"></div>
+</div>
+
+<main>
+  <!-- 左侧：vllm-ascend 服务化参数 + 测试参数配置 -->
+  <aside>
+    <div class="panel">
+    <div class="panel-title">vllm-ascend 服务化参数<span class="tag" id="parModeTag">PD混部 · P/D 相同</span><button class="resetBtn" id="btnResetSvc" title="恢复：已导入日志时回日志基准值，否则回建议参数">↺ 初始</button></div>
+
+    <div class="parBlock" id="parBlockP">
+      <div class="parHead" id="parHeadP">并行策略</div>
+      <div class="parGrid">
+        <div class="field">
+          <div class="fl"><code class="pname">DP</code><span class="pbase" id="b_p_dp">基准 未导入</span></div>
+          <div class="fr"><input type="number" id="p_p_dp" min="1" step="1" value="1"></div>
+        </div>
+        <div class="field">
+          <div class="fl"><code class="pname">TP</code><span class="pbase" id="b_p_tp">基准 未导入</span></div>
+          <div class="fr"><input type="number" id="p_p_tp" min="1" step="1" value="1"></div>
+        </div>
+        <div class="field">
+          <div class="fl"><code class="pname">PP</code><span class="pbase" id="b_p_pp">基准 未导入</span></div>
+          <div class="fr"><input type="number" id="p_p_pp" min="1" step="1" value="1"></div>
+        </div>
+        <div class="field">
+          <div class="fl"><code class="pname">EP</code><span class="pbase" id="b_p_ep">基准 未导入</span></div>
+          <div class="fr"><input type="number" id="p_p_ep" min="1" step="1" value="1"></div>
+        </div>
+      </div>
+    </div>
+    <div class="parBlock" id="parBlockD" hidden>
+      <div class="parHead">D 节点并行策略</div>
+      <div class="parGrid">
+        <div class="field">
+          <div class="fl"><code class="pname">DP</code><span class="pbase" id="b_d_dp">基准 未导入</span></div>
+          <div class="fr"><input type="number" id="p_d_dp" min="1" step="1" value="1"></div>
+        </div>
+        <div class="field">
+          <div class="fl"><code class="pname">TP</code><span class="pbase" id="b_d_tp">基准 未导入</span></div>
+          <div class="fr"><input type="number" id="p_d_tp" min="1" step="1" value="1"></div>
+        </div>
+        <div class="field">
+          <div class="fl"><code class="pname">PP</code><span class="pbase" id="b_d_pp">基准 未导入</span></div>
+          <div class="fr"><input type="number" id="p_d_pp" min="1" step="1" value="1"></div>
+        </div>
+        <div class="field">
+          <div class="fl"><code class="pname">EP</code><span class="pbase" id="b_d_ep">基准 未导入</span></div>
+          <div class="fr"><input type="number" id="p_d_ep" min="1" step="1" value="1"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="field">
+      <div class="fl"><code class="pname">max-num-batched-tokens</code><span class="pbase" id="b_mnbt">基准 未导入</span></div>
+      <div class="fr">
+        <input type="number" id="p_mnbt" min="256" step="256">
+        <input type="range" id="p_mnbt_r" min="1024" max="65536" step="256">
+      </div>
+      <div class="fh">每步 token 预算（prefill + decode 共享）· 基准需导入服务化启动日志</div>
+    </div>
+    <div class="field">
+      <div class="fl"><code class="pname">max-num-seqs</code><span class="pbase" id="b_mns">基准 未导入</span></div>
+      <div class="fr">
+        <input type="number" id="p_mns" min="1" step="1">
+        <input type="range" id="p_mns_r" min="8" max="2048" step="8">
+      </div>
+      <div class="fh">RUNNING 队列上限 · 压低 → TTFT 恶化 / TPOT 改善</div>
+    </div>
+    <div class="field">
+      <div class="fl"><code class="pname">max-model-len</code><span class="pbase" id="b_mml">基准 未导入</span></div>
+      <div class="fr">
+        <input type="number" id="p_mml" min="512" step="256">
+        <input type="range" id="p_mml_r" min="1024" max="16384" step="256">
+      </div>
+      <div class="fh">ISL + OSL 上限 · 超出部分被截断</div>
+    </div>
+    </div>
+
+    <div class="panel">
+    <div class="panel-title">测试参数配置<span class="tag">客户端压测侧 · 基准为实测值（只读）</span><button class="resetBtn" id="btnResetTest" title="恢复：rate=实测λ · 并发=实测C0 · 闭环模式 · ISL=3500 · OSL 自动推导">↺ 初始</button></div>
+
+    <div class="field">
+      <div class="fl"><code class="pname">ISL · 输入序列长度</code><span class="pbase" id="b_isl">基准 —</span></div>
+      <div class="fr"><input type="number" id="p_isl" min="16" step="100" style="width:110px"><span class="fh" style="margin-top:0"> token</span></div>
+      <div class="fh">平均输入 token 数 · 基准 = 实测 InputTokens（导入 aisbench 结果后自动填入）· 修改后重新标定</div>
+    </div>
+    <div class="field">
+      <div class="fl"><code class="pname">OSL · 输出序列长度</code><span class="pbase" id="b_osl">基准 —</span></div>
+      <div class="fr"><input type="number" id="p_osl" min="0" step="16" style="width:110px" placeholder="自动"></div>
+      <div class="fh">平均输出 token 数 · 基准 = 实测 OutputTokens · <b>空 = 自动</b>（按观测 Decode ÷ TPOT 逐请求推导）· 设定后输出等长</div>
+    </div>
+    <div class="field">
+      <div class="fl"><code class="pname">Request Rate</code><span class="pbase" id="b_rate">基准 —</span></div>
+      <div class="fr">
+        <input type="number" id="p_rate" min="0.01" step="0.1">
+        <input type="range" id="p_rate_r" min="0.1" max="20" step="0.1">
+      </div>
+      <div class="fh">请求到达速率（req/s）· 基准 = 实测 λ · 修改后自动切换「速率驱动」到达</div>
+    </div>
+    <div class="field">
+      <div class="fl"><code class="pname">Max Concurrency</code><span class="pbase" id="b_clientC">基准 —</span></div>
+      <div class="fr"><input type="number" id="p_clientC" min="1" step="1" style="width:110px"></div>
+      <div class="fh">压测客户端最大并发（aisbench -c）· 基准 = 实测 Max Concurrency · 闭环模式生效 · 并发图「在途」以此值为界</div>
+    </div>
+    <div class="field">
+      <div class="fl"><code class="pname">Request Num</code><span class="pbase" id="b_reqnum">基准 —</span></div>
+      <div class="fr"><input type="number" id="p_reqnum" min="0" step="1" style="width:110px" placeholder="全部"></div>
+      <div class="fh">仿真请求总数（number of dataset）· 基准 = 实测 Total Requests · 空 = 数据集全部</div>
+    </div>
+    <div class="field">
+      <div class="fl"><code class="pname">Arrival Mode</code></div>
+      <div class="fr">
+        <select id="p_mode" style="width:100%">
+          <option value="closed">closed · 闭环静态并发（默认）</option>
+          <option value="open">open · 回放观测到达时刻</option>
+          <option value="rate">rate · 速率驱动（按 Request Rate）</option>
+        </select>
+      </div>
+      <div class="fh">闭环 = 到达由完成驱动（复现基准压测）· 开环 = 按时间轴独立注入</div>
+    </div>
+    </div>
+
+    <details class="panel">
+      <summary>高级参数<button class="resetBtn" id="btnResetAdv" title="恢复默认：KV=建议值 · chunked 开 · longTh=0 · FCFS · 前缀缓存 0.8">↺ 初始</button></summary>
+      <div class="field">
+        <div class="fl"><code class="pname">kv-cache</code><span class="pbase" id="b_kv">基准 未导入</span></div>
+        <div class="fr"><input type="number" id="p_kv" min="1024" step="1048576" style="width:100%"></div>
+        <div class="fh">KV cache 容量（tokens）· 不足时触发抢占重算</div>
+      </div>
+      <div class="field">
+        <div class="fl"><code class="pname">block-size</code><span class="pbase" id="b_bs">基准 未导入</span></div>
+        <div class="fr"><input type="number" id="p_bs" min="1" step="16" style="width:110px"></div>
+        <div class="fh" id="bsHint">KV 块粒度（vllm 默认 16 · 昇腾常见 128）· 影响准入检查与抢占</div>
+      </div>
+      <div class="ckrow"><input type="checkbox" id="p_chunked" checked><label for="p_chunked">chunked prefill（关闭后整段放不下不收新请求）</label></div>
+      <div class="field">
+        <div class="fl"><span>长请求 chunk 上限</span><code>long-prefill-token-threshold</code></div>
+        <div class="fr"><input type="number" id="p_longTh" min="0" step="256" style="width:100%"></div>
+        <div class="fh">0 = 不限制 · 单请求单步最多喂入的 token 数</div>
+      </div>
+      <div class="field">
+        <div class="fl"><span>部分 prefill 段数</span><code>max-num-partial-prefills</code></div>
+        <div class="fr"><input type="number" value="1" disabled style="width:100%"></div>
+        <div class="fh">昇腾平台强制为 1（ROCm 优化参数）· 长请求不跨多步切块</div>
+      </div>
+      <div class="field">
+        <div class="fl"><span>调度策略</span><code>policy</code></div>
+        <div class="fr">
+          <select id="p_policy" style="width:100%">
+            <option value="fcfs">FCFS（vLLM 默认）</option>
+            <option value="srf">短请求优先 SRF</option>
+          </select>
+        </div>
+      </div>
+      <div class="field" id="row_srf" hidden>
+        <div class="fl"><span>短请求 ISL 阈值</span></div>
+        <div class="fr"><input type="number" id="p_srfTh" min="1" step="128" style="width:100%"></div>
+        <div class="fh">ISL ≤ 阈值视为短请求优先调度</div>
+      </div>
+      <div class="field">
+        <div class="fl"><span>长请求最大等待（ms）</span></div>
+        <div class="fr"><input type="number" id="p_longWait" min="0" step="100" style="width:100%"></div>
+        <div class="fh">0 = 不限 · 超时后长请求可插队（防饿死）</div>
+      </div>
+      <div class="ckrow"><input type="checkbox" id="p_prefix" checked><label for="p_prefix">前缀缓存</label><input type="number" id="p_prefixHit" min="0" max="1" step="0.05" value="0.8"></div>
+      <div class="field" id="row_prefixHit">
+        <div class="fh">右值为命中比例（仅作用于抢占恢复的重算起点）</div>
+      </div>
+    </details>
+
+    <details class="panel">
+      <summary>工作负载假设<span class="tag">（标定）</span><button class="resetBtn" id="btnResetWl" title="恢复默认假设（CV=0.2 · TPOT 自动 · 固定占比 0.5）并重新标定">↺ 初始</button></summary>
+      <div class="field">
+        <div class="fl"><span>ISL 变异系数</span></div>
+        <div class="fr"><input type="number" id="w_cv" min="0" max="2" step="0.05" style="width:100%"></div>
+        <div class="fh">长短请求混合程度（0 = 全部等长）· 输入长度在测试参数配置区设定</div>
+      </div>
+      <div class="field">
+        <div class="fl"><span>TPOT 锚（ms）</span></div>
+        <div class="fr">
+          <input type="number" id="w_tpot" min="1" step="10" style="flex:1" placeholder="自动">
+          <button id="btnAutoTpot" title="恢复自动推导">自动</button>
+        </div>
+        <div class="fh">步时模型存在观测无法确定的自由度，需锚定一个（空 = 自动：TTFT P50 × 0.5）</div>
+      </div>
+      <div class="field">
+        <div class="fl"><span>步时固定开销占比</span></div>
+        <div class="fr"><input type="number" id="w_fixed" min="0.05" max="0.95" step="0.05" style="width:100%"></div>
+        <div class="fh">每步通信/调度开销占步时比例（其余按 token 数线性）</div>
+      </div>
+      <div id="wlInfo"></div>
+      <div class="btnRow">
+        <button id="btnRecal">重新标定</button>
+        <button id="btnSuggest" class="primary" title="按标定结果回填 mnbt / mml / KV 建议">应用建议参数</button>
+      </div>
+    </details>
+
+    <div class="panel">
+    <div class="btnRow" style="margin-top:10px">
+      <button id="btnBase" class="primary">设为基线</button>
+      <button id="btnClearBase">清除基线</button>
+    </div>
+    <div class="ckrow"><input type="checkbox" id="showBase" checked><label for="showBase">对比基线（指标 Δ + 并发曲线）</label></div>
+    <div class="ckrow"><input type="checkbox" id="showObs" checked><label for="showObs">叠加观测数据（首字包络 + 并发 + TTFT 分布）</label></div>
+    <div id="baseInfo"></div>
+    <div id="warnings"></div>
+    </div>
+  </aside>
+
+  <!-- 右侧：请求可视化 -->
+  <section id="charts">
+    <div id="schedEmpty" hidden>
+      <h2>当前数据组未挂载 aisbench 请求分布图</h2>
+      <p>请导入 aisbench 请求分布图。服务化日志和实测结果可分别导入。</p>
+    </div>
+    <div id="banner" hidden></div>
+    <div id="simPrecision"></div>
+
+    <div class="chart-block">
+      <h3>仿真结果指标<span class="tag">当前服务化参数下的仿真值 · 修改参数自动重仿真 · 「观测 x」= 导入 HTML 实测参照 · 设为基线后显示 Δ%</span></h3>
+      <div class="cards" id="cards"></div>
+    </div>
+
+    <div class="chart-row">
+      <div class="chart-block" style="flex:1.32">
+        <h3>aisbench 请求分布图数据<span class="tag">由导入 / 内置 aisbench 分布图解析的实测值 —— 修改服务化参数后的仿真指标以此为对比基准</span></h3>
+        <div id="obsPanel"></div>
+      </div>
+      <div class="chart-block">
+        <h3>aisbench 测试结果<span class="tag">「导入 aisbench 实测结果」文本解析（与 aisbench.log 打屏同构）· 含 Input / Output Tokens / TPOT / request rate 时自动锚定 ISL / OSL / 步时 / Request Rate</span></h3>
+        <div id="statsPanel"></div>
+      </div>
+    </div>
+
+    <div class="chart-block">
+      <h3>请求时间线<span class="tag">X: Relative Time (s) · Y: Request Index（#0 底部向上）· 等待 → Prefill → Decode · 全量重算抢占</span></h3>
+      <canvas id="gantt"></canvas>
+      <div class="legend">
+        <span><i class="chip" style="background:#c8ccd4"></i>等待（WAITING）</span>
+        <span><i class="chip" style="background:#e15759"></i>Prefill</span>
+        <span><i class="chip" style="background:#4e79a7"></i>Decode</span>
+        <span><i class="chip" style="background:#a02c2e"></i>抢占（重算）</span>
+        <span><i class="chip" style="background:#2e7d32"></i>观测首字包络（实测每请求首 token 时刻 · 行起点到绿线的水平距离 = 实测 TTFT）</span>
+        <span class="lh" id="ganttHint">滚轮缩放 · 拖拽平移 · 双击复位 · 悬停查看</span>
+      </div>
+    </div>
+
+    <div class="chart-block">
+      <h3>并发<span class="tag">在途（客户端·以 Max Concurrency 为界）+ 运行（服务端·≤max-num-seqs）vs 观测</span></h3>
+      <canvas id="conc"></canvas>
+      <div class="legend">
+        <span><i class="chip" style="background:#4e79a7"></i>在途·客户端（仿真）</span>
+        <span><i class="chip" style="background:#9dc3e6"></i>运行·服务端（仿真 · ≤mns）</span>
+        <span><i class="chip" style="background:#b8bdc4"></i>等待队列（服务端）</span>
+        <span><i class="chip" style="background:#2e7d32"></i>观测并发</span>
+        <span><i class="chip" style="background:#4a4d52"></i>基线在途</span>
+      </div>
+    </div>
+
+    <div class="chart-row">
+      <div class="chart-block">
+        <h3>每步 token 构成<span class="tag">prefill + decode vs 预算</span></h3>
+        <canvas id="tokens"></canvas>
+        <div class="legend">
+          <span><i class="chip" style="background:#e15759"></i>Prefill tokens</span>
+          <span><i class="chip" style="background:#4e79a7"></i>Decode tokens</span>
+          <span><i class="chip" style="background:#c2410c"></i>mnbt 预算</span>
+        </div>
+      </div>
+      <div class="chart-block">
+        <h3>KV cache 使用率<span class="tag">块粒度 · 顶部刻度 = 抢占</span></h3>
+        <canvas id="kv"></canvas>
+        <div class="legend">
+          <span><i class="chip" style="background:#7b5cb8"></i>KV 使用率</span>
+          <span><i class="chip" style="background:#a02c2e"></i>抢占事件</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="chart-row">
+      <div class="chart-block">
+        <h3>TTFT 分布<span class="tag">仿真（实心） vs 观测（描边）</span></h3>
+        <canvas id="histTtft"></canvas>
+      </div>
+      <div class="chart-block">
+        <h3>TPOT 分布<span class="tag">仿真</span></h3>
+        <canvas id="histTpot"></canvas>
+      </div>
+    </div>
+
+    <footer>
+      仿真语义：vLLM V1 统一调度（computed 计数 · RUNNING 优先 decode → WAITING 剩余预算收 prefill · 全量重算抢占），
+      max_num_partial_prefills 按昇腾平台强制为 1。<br>
+      模型为初步仿真：步时 = 固定开销 + 每 token 线性，未建模异步调度重叠 / 投机解码 / 跨请求前缀共享 / DP 均衡；
+      结果用于参数 what-if 方向性判断（TTFT / TPOT 如何优化或劣化），非精确性能预测。
+    </footer>
+  </section>
+</main>
+
+<div id="tooltip"></div>
+
+<script id="scheduler-input" type="application/json"><!--SCHEDULER_INPUT--></script>
+<script src="js/parser.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/charts.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

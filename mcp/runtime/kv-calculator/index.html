@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KV Cache 容量计算器 · 昇腾 NPU</title>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body data-theme="auto">
+<header class="site-header">
+  <div class="header-inner">
+    <span class="brand-mark" aria-hidden="true"><span></span><span></span><span></span></span>
+    <div class="title-block">
+      <h1>推理显存建模</h1>
+    </div>
+  </div>
+</header>
+
+<main class="layout">
+  <!-- 配置 -->
+  <aside class="control-card" id="panel-inputs">
+    <div class="section-title">
+      <div><span class="eyebrow">CONFIGURATION</span><h2>模型与负载</h2></div>
+      <button id="btn-reset" type="button" class="reset">重置</button>
+    </div>
+    <fieldset>
+      <legend>模型配置</legend>
+      <div class="form-grid model-grid">
+        <div class="field">
+          <label for="family-select">厂商</label>
+          <select id="family-select" aria-label="选择厂商"></select>
+        </div>
+        <div class="field">
+          <label for="model-select">模型</label>
+          <select id="model-select" aria-label="选择模型"></select>
+        </div>
+        <div class="field span2">
+          <label for="weight-select">权重</label>
+          <select id="weight-select" aria-label="选择权重仓库"></select>
+        </div>
+      </div>
+      <div class="form-grid" id="form-model"></div>
+    </fieldset>
+    <fieldset>
+      <legend>芯片设置</legend>
+      <div class="form-grid" id="form-device"></div>
+    </fieldset>
+    <fieldset>
+      <legend>并行策略</legend>
+      <div class="form-grid" id="form-parallel"></div>
+    </fieldset>
+    <fieldset>
+      <legend>服务参数</legend>
+      <div class="form-grid" id="form-runtime"></div>
+    </fieldset>
+    <fieldset>
+      <legend>负载参数</legend>
+      <div class="form-grid" id="form-load"></div>
+    </fieldset>
+    <fieldset>
+      <legend>运行时</legend>
+      <div class="form-grid" id="form-kvrt"></div>
+    </fieldset>
+    <div id="error-bar" class="error-bar" hidden></div>
+  </aside>
+
+  <!-- 结果 -->
+  <section class="results">
+    <article class="hero-card" id="hero-memory"></article>
+
+    <div id="weight-progress" class="weight-progress" hidden>
+      <div class="wp-bar"><span id="weight-progress-bar"></span></div>
+      <div class="wp-label" id="weight-progress-label"></div>
+    </div>
+    <div id="active-model" class="active-model" hidden></div>
+    <div id="active-model-meta" class="model-meta" hidden></div>
+
+    <div class="panel">
+      <div id="kpi-tiles" class="kpi-tiles"></div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-heading">
+        <div><span class="eyebrow">MEMORY MAP</span><h2>显存构成</h2></div>
+        <span class="unit-pill" id="mem-total">GiB</span>
+      </div>
+      <div id="mem-stack"></div>
+      <div class="detail-box">
+        <div class="detail-head">
+          <span class="detail-title">权重分片</span>
+          <span class="detail-value" id="weight-split-total"></span>
+        </div>
+        <div id="weight-split"></div>
+      </div>
+      <div id="host-memory"></div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-heading">
+        <div><span class="eyebrow">KV CACHE</span><h2>KV Cache Memory 预估</h2></div>
+      </div>
+      <div id="kv-memory"></div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-heading">
+        <div><span class="eyebrow">CONCURRENCY</span><h2>最大并发预估</h2></div>
+      </div>
+      <div id="concurrency"></div>
+    </div>
+  </section>
+</main>
+
+<!-- 依赖序:engine(util → data → common → device → profile → layout → pool_solver → layout_v4 → layout_v41 → layout_glm → kv_index → analysis → pp → evaluate) → models → visualizer_catalog → repo_meta → checkpoint → mem_model → format → catalog → views → app → query -->
+<script src="js/engine/util.js"></script>
+<script src="js/engine/data.js"></script>
+<script src="js/engine/common.js"></script>
+<script src="js/engine/device.js"></script>
+<script src="js/engine/profile.js"></script>
+<script src="js/engine/layout.js"></script>
+<script src="js/engine/pool_solver.js"></script>
+<script src="js/engine/layout_v4.js"></script>
+<script src="js/engine/layout_v41.js"></script>
+<script src="js/engine/layout_glm.js"></script>
+<script src="js/engine/kv_index.js"></script>
+<script src="js/engine/analysis.js"></script>
+<script src="js/engine/pp.js"></script>
+<script src="js/engine/evaluate.js"></script>
+<script src="js/models.js"></script>
+<script src="js/visualizer_catalog.js"></script>
+<script src="js/repo_meta.js"></script>
+<script src="js/checkpoint.js"></script>
+<script src="js/mem_model.js"></script>
+<script src="js/format.js"></script>
+<script src="js/latex.js"></script>
+<script src="js/catalog.js"></script>
+<script src="js/views/kpi.js"></script>
+<script src="js/views/kv_memory.js"></script>
+<script src="js/views/structure.js"></script>
+<script src="js/views/concurrency_charts.js"></script>
+<script src="js/views/host_memory.js"></script>
+<script src="js/app.js"></script>
+<script src="../query/kv_calculator.js"></script>
+</body>
+</html>

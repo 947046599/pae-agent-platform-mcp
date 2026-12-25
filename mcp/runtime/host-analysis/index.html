@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="zh-CN" class="pae-theme-light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Host 线程调度分析</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob: data:">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<header id="topbar">
+  <div class="logo"><span class="ic">H</span><span>Host 线程调度分析</span></div>
+  <span id="fileName" class="tb-name"></span>
+  <div class="tb-right">
+    <label>列表
+      <select id="listLimit">
+        <option value="all" selected>全部线程</option>
+        <option value="10">前 10</option>
+        <option value="20">前 20</option>
+        <option value="50">前 50</option>
+      </select>
+    </label>
+    <label for="fileInput" class="primary hero-standalone" id="btnPick">选择文件</label>
+    <button id="btnClear" class="hero-standalone" type="button" disabled>清除</button>
+  </div>
+</header>
+<div id="statusbar" role="status"></div>
+<div id="hero">
+  <div class="dropzone" id="dropzone">
+    <input id="fileDrop" class="dropzone-file hero-standalone" type="file">
+    <h2 class="hero-standalone">导入 Host CPU 数据</h2>
+    <p class="hero-standalone">在浏览器里打开 Linux ftrace / perf script / tracing JSON（可无扩展名，如 <span class="mono">cpu_trace_all</span>），或已解析的 <span class="mono">.xlsx / .csv</span> 表。</p>
+    <p class="hero-standalone">文件在浏览器里本地解析。</p>
+    <p id="heroProg" class="hero-prog" hidden></p>
+    <span class="big primary hero-standalone">选择文件</span>
+  </div>
+</div>
+<main id="app">
+  <aside id="left">
+    <div class="lhead"><b id="listTitle">vllm-ascend 线程</b><div id="listMeta">按运行时长排序</div></div>
+    <div class="ltools">
+      <input id="threadSearch" type="search" placeholder="搜索线程名" autocomplete="off">
+      <div class="field-wrap">
+        <button type="button" id="btnHideNoise">筛选</button>
+        <div id="noiseMenu" class="field-menu field-menu-left" hidden></div>
+      </div>
+      <button type="button" id="btnVllmHelp">线程说明</button>
+    </div>
+    <div id="threadList"></div>
+  </aside>
+  <section id="main">
+    <div id="vllmHelp" class="vllm-help" hidden></div>
+    <div class="summ" id="summbar"></div>
+    <div class="jump-bar" id="jumpBar">
+      <span class="title" id="threadTitle">线程名（详细信息）</span>
+      <div class="field-wrap">
+        <button type="button" id="btnFields">显示字段</button>
+        <div id="fieldMenu" class="field-menu" hidden></div>
+      </div>
+      <span class="field-hint" id="fieldHint"></span>
+      <span class="sub" id="threadSub"></span>
+      <label class="cpu-pick">CPU
+        <select id="cpuSel">
+          <option value="all">全部核（统合）</option>
+        </select>
+      </label>
+      <p class="pct-note" id="pctNote">仅当该 pid <b>运行满 10 ms</b> 且占比大于 <b>5%</b>（<span class="swatch hi-blue">蓝色</span>）才视为性能问题；大于 <b>10%</b>（<span class="swatch hi-red">红色</span>）更为严重。运行不足 10 ms 不评为瓶颈。</p>
+    </div>
+    <div id="pidRows"></div>
+    <section class="chart-box" aria-labelledby="timelineTitle">
+      <div class="chart-head">
+        <h3 id="timelineTitle">CPU 调度时间线</h3>
+        <div id="timelineTools" class="timeline-tools" hidden>
+          <button type="button" id="timelinePrevCpu" aria-label="上一组 CPU">‹ CPU</button>
+          <button type="button" id="timelineNextCpu" aria-label="下一组 CPU">CPU ›</button>
+          <button type="button" id="timelineZoomIn">放大</button>
+          <button type="button" id="timelineZoomOut">缩小</button>
+          <button type="button" id="timelineReset">全览</button>
+        </div>
+      </div>
+      <p id="timelineMeta" class="timeline-meta"></p>
+      <canvas id="cpuTimeline" aria-label="各 CPU 的运行、空闲和中断时段"></canvas>
+      <label id="timelineScroll" hidden>时间窗口
+        <input type="range" id="timelinePosition" aria-label="移动时间窗口" min="0" max="1000" value="0">
+      </label>
+      <p id="timelineDetail" class="timeline-meta" aria-live="polite"></p>
+    </section>
+    <div class="chart-box chart-pid">
+      <div class="chart-head">
+        <h3 id="chartTitle">PID Metrics</h3>
+        <div id="chartPager" class="chart-pager" hidden>
+          <button type="button" id="chartPrev">‹</button>
+          <span id="chartPage"></span>
+          <button type="button" id="chartNext">›</button>
+        </div>
+      </div>
+      <canvas id="chartPid"></canvas>
+    </div>
+  </section>
+</main>
+<input id="fileInput" class="sr-file" type="file">
+<div id="toasts"></div>
+<script src="js/format.js"></script>
+<script src="js/analyzer.js"></script>
+<script src="js/charts.js"></script>
+<script src="js/timeline.js"></script>
+<script id="host-input" type="application/json"><!--HOST_INPUT--></script>
+<script src="js/app.js"></script>
+</body>
+</html>

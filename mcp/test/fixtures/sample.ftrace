@@ -1,0 +1,24 @@
+# tracer: nop
+#
+# entries-in-buffer/entries-written: 12/12   #P:2
+#
+#                              _-----=> irqs-off
+#                             / _----=> need-resched
+#                            | / _---=> hardirq/softirq
+#                            || / _--=> preempt-depth
+#                            ||| /     delay
+#           TASK-PID   CPU#  ||||    TIMESTAMP  FUNCTION
+#              | |       |   ||||       |         |
+          <idle>-0     [000] d...  100.000000: sched_switch: prev_comm=swapper/0 prev_pid=0 prev_prio=120 prev_state=R ==> next_comm=python next_pid=100 next_prio=120
+          python-100   [000] d...  100.010000: irq_handler_entry: irq=1 name=timer
+          python-100   [000] d...  100.010100: irq_handler_exit: irq=1 ret=handled
+          python-100   [000] d...  100.020000: sched_switch: prev_comm=python prev_pid=100 prev_prio=120 prev_state=R ==> next_comm=kworker next_pid=200 next_prio=120
+         kworker-200   [000] d...  100.025000: sched_wakeup: comm=python pid=100 prio=120 target_cpu=000
+         kworker-200   [000] d...  100.030000: sched_switch: prev_comm=kworker prev_pid=200 prev_prio=120 prev_state=S ==> next_comm=python next_pid=100 next_prio=120
+          python-100   [000] d...  100.040000: sched_switch: prev_comm=python prev_pid=100 prev_prio=120 prev_state=D ==> next_comm=swapper/0 next_pid=0 next_prio=120
+          <idle>-0     [000] d...  100.050000: sched_wakeup: comm=python pid=100 prio=120 target_cpu=000
+          <idle>-0     [000] d...  100.055000: sched_switch: prev_comm=swapper/0 prev_pid=0 prev_prio=120 prev_state=R ==> next_comm=python next_pid=100 next_prio=120
+          python-100   [001] d...  100.060000: sched_migrate_task: comm=python pid=100 prio=120 orig_cpu=0 dest_cpu=1
+          python-100   [001] d...  100.080000: sched_switch: prev_comm=python prev_pid=100 prev_prio=120 prev_state=S ==> next_comm=swapper/1 next_pid=0 next_prio=120
+          python-101   [001] d...  100.081000: sched_switch: prev_comm=swapper/1 prev_pid=0 prev_prio=120 prev_state=R ==> next_comm=python next_pid=101 next_prio=120
+          python-101   [001] d...  100.090000: sched_switch: prev_comm=python prev_pid=101 prev_prio=120 prev_state=S ==> next_comm=swapper/1 next_pid=0 next_prio=120

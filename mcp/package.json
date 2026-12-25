@@ -1,0 +1,26 @@
+{
+  "name": "pae-mcp",
+  "version": "1.0.0",
+  "private": true,
+  "description": "联机版 MCP：云端部署、服务多用户的 PAE 分析工作台和 Streamable HTTP MCP 服务",
+  "type": "module",
+  "bin": {
+    "pae-gateway": "bin/pae-gateway.js",
+    "pae-bridge": "bin/pae-bridge.js"
+  },
+  "scripts": {
+    "start": "node bin/pae-gateway.js",
+    "start:gateway": "node bin/pae-gateway.js",
+    "start:bridge": "node bin/pae-bridge.js",
+    "test": "node --test test/*.test.mjs",
+    "test:data-plane": "node --test test/http.test.mjs",
+    "test:web-memory": "node --test test/web-memory.test.mjs",
+    "lint": "node scripts/lint.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2"
+  }
+}

@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="260" viewBox="0 0 1200 260" role="img" aria-labelledby="title desc">
+  <title id="title">PAE MCP 项目改造总结</title>
+  <desc id="desc">从原平台源码到云端 MCP 的项目总结</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#163c9e"/>
+      <stop offset="0.52" stop-color="#2457d6"/>
+      <stop offset="1" stop-color="#0d7a78"/>
+    </linearGradient>
+    <linearGradient id="glow" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.22"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="260" rx="28" fill="url(#bg)"/>
+  <circle cx="1085" cy="236" r="198" fill="none" stroke="#ffffff" stroke-opacity="0.16" stroke-width="2"/>
+  <circle cx="1085" cy="236" r="145" fill="none" stroke="#ffffff" stroke-opacity="0.10" stroke-width="2"/>
+  <circle cx="1085" cy="236" r="90" fill="url(#glow)"/>
+  <text x="64" y="104" fill="#ffffff" font-family="Microsoft YaHei, PingFang SC, Segoe UI, sans-serif" font-size="46" font-weight="700" letter-spacing="-1">从原平台源码到云端 MCP</text>
+  <text x="64" y="148" fill="#ffffff" fill-opacity="0.84" font-family="Microsoft YaHei, PingFang SC, Segoe UI, sans-serif" font-size="20">浏览器端分析能力 → MCP 工具 → 云端网关 + 本地数据桥</text>
+  <g font-family="Microsoft YaHei, PingFang SC, Segoe UI, sans-serif" font-size="15" fill="#ffffff">
+    <rect x="64" y="184" width="128" height="34" rx="17" fill="#ffffff" fill-opacity="0.14" stroke="#ffffff" stroke-opacity="0.22"/>
+    <text x="128" y="207" text-anchor="middle">核心引擎复用</text>
+    <rect x="204" y="184" width="142" height="34" rx="17" fill="#ffffff" fill-opacity="0.14" stroke="#ffffff" stroke-opacity="0.22"/>
+    <text x="275" y="207" text-anchor="middle">统一云端入口</text>
+    <rect x="358" y="184" width="118" height="34" rx="17" fill="#ffffff" fill-opacity="0.14" stroke="#ffffff" stroke-opacity="0.22"/>
+    <text x="417" y="207" text-anchor="middle">设备级隔离</text>
+    <rect x="488" y="184" width="142" height="34" rx="17" fill="#ffffff" fill-opacity="0.14" stroke="#ffffff" stroke-opacity="0.22"/>
+    <text x="559" y="207" text-anchor="middle">原地引用 Profiling</text>
+  </g>
+  <text x="1152" y="224" fill="#ffffff" fill-opacity="0.36" font-family="Microsoft YaHei, PingFang SC, Segoe UI, sans-serif" font-size="13" text-anchor="end">PAE MCP · PROJECT SUMMARY</text>
+</svg>

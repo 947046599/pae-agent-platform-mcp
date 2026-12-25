@@ -1,0 +1,100 @@
+<script>
+(() => {
+  const { model, repo, config, snapshot, fields, proxy } = /*PAE_INPUT*/;
+  const { app, catalog, checkpoint } = KVC;
+  const { state } = app;
+  state.initialModel = model;
+  const byId = id => document.getElementById(id);
+
+  function checkpointTarget(url) {
+    try {
+      const parsed = new URL(url);
+      const parts = parsed.pathname.split("/").filter(Boolean).map(decodeURIComponent);
+      if (parsed.hostname !== "modelscope.cn" || parts[0] !== "models" || parts[3] !== "resolve" || parts[4] !== "master") {
+        return null;
+      }
+      return { owner: parts[1], repo: parts[2], file: parts.slice(5).join("/") };
+    } catch (error) {
+      return null;
+    }
+  }
+
+  function installWorkbenchProxy() {
+    if (!proxy || window.parent === window) return;
+    checkpoint.setTransport((url, headers, timeoutMs) => new Promise((resolve, reject) => {
+      const target = checkpointTarget(url);
+      if (!target) {
+        reject(new TypeError("权重地址无效"));
+        return;
+      }
+      const channel = new MessageChannel();
+      const timer = setTimeout(() => {
+        channel.port1.close();
+        reject(new Error("权重请求超时，请稍后重试"));
+      }, timeoutMs || 30000);
+      channel.port1.onmessage = ({ data }) => {
+        clearTimeout(timer);
+        channel.port1.close();
+        if (!data || !data.ok) {
+          reject(new TypeError((data && data.error) || "权重读取服务暂不可用"));
+          return;
+        }
+        const responseHeaders = { "content-type": data.contentType || "application/octet-stream" };
+        if (data.contentRange) responseHeaders["content-range"] = data.contentRange;
+        resolve(new Response(new Uint8Array(data.body || []), {
+          status: data.status,
+          headers: responseHeaders,
+        }));
+      };
+      window.parent.postMessage({
+        type: "pae-workbench-checkpoint",
+        ...target,
+        range: headers.Range || headers.range || null,
+      }, "*", [channel.port2]);
+    }));
+  }
+
+  installWorkbenchProxy();
+  if (repo) {
+    const [owner, name] = repo.split("/");
+    checkpoint.primeCache(owner, name, snapshot);
+    KVC.repo.primeConfig(owner, name, config);
+  }
+
+  function prefill() {
+    if (!app.selectByName(model)) throw Error("显存目录中找不到所选模型");
+    const weights = byId("weight-select");
+    if (repo && weights.value !== repo) {
+      weights.value = repo;
+      weights.dispatchEvent(new Event("change"));
+    }
+    state.dpAuto = false;
+    state.epAuto = fields.autoEp;
+    state.calculatorMaxSeqs = fields.max_num_seqs;
+    if (snapshot) app.onWeightCaps(checkpoint.capabilitiesFromTensors(snapshot.tensors,
+      KVC.util.innerConfig(config).num_hidden_layers || 0));
+    for (const [key, value] of Object.entries(fields)) {
+      const control = byId("f-" + key);
+      if (control && value != null) control.value = String(value);
+    }
+    if (fields.quantization) state.quantOverride = { quant: fields.quantization };
+    app.recompute();
+  }
+
+  if (fields.checkpoint_weight_gb_per_npu > 0) {
+    const render = KVC.structure.renderWeightSplit;
+    KVC.structure.renderWeightSplit = result => {
+      if (state.currentModel?.name !== model || (state.currentVariant && catalog.variantKey(state.currentVariant) !== repo)) {
+        return render(result);
+      }
+      byId("weight-split").textContent = "手动指定每卡权重，未读取分片清单。调整并行策略后需重新指定权重。";
+      byId("weight-split-total").textContent = fields.checkpoint_weight_gb_per_npu + " GiB";
+      app.endWeightLoad({ perBytes: fields.checkpoint_weight_gb_per_npu * 1073741824 });
+    };
+  }
+  document.addEventListener("DOMContentLoaded", () => {
+    prefill();
+    byId("btn-reset").addEventListener("click", prefill);
+  });
+})();
+</script>
