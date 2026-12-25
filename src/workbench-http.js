@@ -16,6 +16,7 @@ import { currentSchedulerTuning } from "./tools/scheduler-tuning.js";
 import { renderWorkbenchWorkload } from "./tools/workload-analyzer.js";
 import { renderWorkbenchHost } from "./tools/host-analyzer.js";
 import { renderUsageGuide } from "./tools/usage-guide.js";
+import { fetchCheckpointRange } from "./lib/checkpoint-proxy.js";
 import { loadModelStructurePage, renderModelStructure, resolveModelStructure } from "./lib/model-structure.js";
 import { getCommunityDailyDashboard } from "./lib/community.js";
 
@@ -120,6 +121,16 @@ export async function workbenchRequest(req, res, url, { config, authorized, send
   }
   if (!authorized) return sendJson(res, 401, { ok: false, message: "请在本页输入 MCP 访问令牌" });
   try {
+    if (route === "/checkpoint" && req.method === "GET") {
+      const upstream = await fetchCheckpointRange(Object.fromEntries(url.searchParams));
+      res.writeHead(upstream.status, {
+        "content-type": upstream.contentType,
+        "content-length": upstream.body.length,
+        "cache-control": "no-store",
+        ...(upstream.contentRange ? { "content-range": upstream.contentRange } : {}),
+      });
+      return res.end(upstream.body);
+    }
     if (route === "/state" && req.method === "GET") return sendJson(res, 200, (await callTool("get_workbench", {})).result);
     if (route === "/community" && req.method === "GET") {
       return sendJson(res, 200, await getCommunityDailyDashboard());

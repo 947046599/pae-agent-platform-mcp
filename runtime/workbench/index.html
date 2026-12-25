@@ -144,6 +144,25 @@ const liveContext=createWorkbenchContext((snapshot,closed)=>{
   .then(async response=>{if(!response.ok&&!closed)console.warn("工作台上下文同步未完成",response.status);const result=await response.json().catch(()=>null);if(result&&result.apply)liveContext.deliver(result.apply)})
   .catch(error=>{if(!closed)console.warn("工作台上下文同步未完成",error.name)});
 });
+window.addEventListener("message",event=>{
+ const data=event.data,port=event.ports&&event.ports[0];
+ if(!data||data.type!=="pae-workbench-checkpoint"||!port)return;
+ const frames=Array.from(el("output").querySelectorAll("iframe"));
+ if(!frames.some(frame=>frame.contentWindow===event.source))return;
+ const query=new URLSearchParams({
+  owner:String(data.owner||""),repo:String(data.repo||""),file:String(data.file||""),
+ });
+ if(typeof data.range==="string"&&data.range)query.set("range",data.range);
+ const headers=token?{Authorization:"Bearer "+token}:{};
+ fetch(base+"/checkpoint?"+query,{credentials:"same-origin",headers})
+  .then(async response=>{
+   const body=await response.arrayBuffer();
+   port.postMessage({ok:true,status:response.status,contentType:response.headers.get("content-type"),
+    contentRange:response.headers.get("content-range"),body},[body]);
+  })
+  .catch(()=>port.postMessage({ok:false,error:"权重读取服务暂不可用，请稍后重试"}))
+  .finally(()=>port.close());
+});
 async function manage(action,group,extra={}){draw(await run("manage_workbench",{action,group,...extra}))}
 async function refresh(){
  const current=await api("/state");

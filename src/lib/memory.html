@@ -1,10 +1,60 @@
 <script>
 (() => {
-  const { model, repo, config, snapshot, fields } = /*PAE_INPUT*/;
+  const { model, repo, config, snapshot, fields, proxy } = /*PAE_INPUT*/;
   const { app, catalog, checkpoint } = KVC;
   const { state } = app;
   state.initialModel = model;
   const byId = id => document.getElementById(id);
+
+  function checkpointTarget(url) {
+    try {
+      const parsed = new URL(url);
+      const parts = parsed.pathname.split("/").filter(Boolean).map(decodeURIComponent);
+      if (parsed.hostname !== "modelscope.cn" || parts[0] !== "models" || parts[3] !== "resolve" || parts[4] !== "master") {
+        return null;
+      }
+      return { owner: parts[1], repo: parts[2], file: parts.slice(5).join("/") };
+    } catch (error) {
+      return null;
+    }
+  }
+
+  function installWorkbenchProxy() {
+    if (!proxy || window.parent === window) return;
+    checkpoint.setTransport((url, headers, timeoutMs) => new Promise((resolve, reject) => {
+      const target = checkpointTarget(url);
+      if (!target) {
+        reject(new TypeError("权重地址无效"));
+        return;
+      }
+      const channel = new MessageChannel();
+      const timer = setTimeout(() => {
+        channel.port1.close();
+        reject(new Error("权重请求超时，请稍后重试"));
+      }, timeoutMs || 30000);
+      channel.port1.onmessage = ({ data }) => {
+        clearTimeout(timer);
+        channel.port1.close();
+        if (!data || !data.ok) {
+          reject(new TypeError((data && data.error) || "权重读取服务暂不可用"));
+          return;
+        }
+        const responseHeaders = { "content-type": data.contentType || "application/octet-stream" };
+        if (data.contentRange) responseHeaders["content-range"] = data.contentRange;
+        resolve(new Response(new Uint8Array(data.body || []), {
+          status: data.status,
+          headers: responseHeaders,
+        }));
+      };
+      window.parent.postMessage({
+        type: "pae-workbench-checkpoint",
+        ...target,
+        range: headers.Range || headers.range || null,
+      }, "*", [channel.port2]);
+    }));
+  }
+
+  installWorkbenchProxy();
   if (repo) {
     const [owner, name] = repo.split("/");
     checkpoint.primeCache(owner, name, snapshot);

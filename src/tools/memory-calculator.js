@@ -54,7 +54,7 @@ export async function renderWorkbenchMemory(args) {
   const options = calculatorOptions(args);
   const { input, model } = buildMemoryInput(options);
   const hbm = args.hbm_gib ?? loadKv().KVC.common.DEVICE_HBM_GB[input.device_type];
-  return renderPage(pageConfig(args, options, input, model.name, hbm), null);
+  return renderPage(pageConfig(args, options, input, model.name, hbm), null, { proxy: true });
 }
 
 export async function handleMemoryCalculator(args) {
@@ -92,8 +92,12 @@ export async function readMemoryPage(uri) {
   return renderPage(page, snapshot);
 }
 
-async function renderPage(page, snapshot) {
+async function renderPage(page, snapshot, renderOptions = {}) {
   template ??= await inlineCalculator();
-  const payload = JSON.stringify({ ...page, snapshot }).replaceAll("<", "\\u003c");
+  const payload = JSON.stringify({
+    ...page,
+    snapshot,
+    proxy: renderOptions.proxy === true,
+  }).replaceAll("<", "\\u003c");
   return template.replace("/*PAE_INPUT*/", () => payload);
 }

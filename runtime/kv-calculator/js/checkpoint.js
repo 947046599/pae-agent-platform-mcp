@@ -44,12 +44,15 @@
   const OPTIONAL_SHARDS = ["optional/quarot.safetensors", "quarot.safetensors"];
 
   // ---------- HTTP ----------
+  let transport = null;
+
   function resolveUrl(owner, repo, file) {
     if (KVC.repo && KVC.repo.resolveUrl) return KVC.repo.resolveUrl(owner, repo, file);
     return `https://modelscope.cn/models/${owner}/${repo}/resolve/${REF}/${file}`;
   }
 
   async function req(url, headers, timeoutMs) {
+    if (transport) return transport(url, headers || {}, timeoutMs || REQ_TIMEOUT_MS);
     const ctl = new AbortController();
     const timer = setTimeout(() => ctl.abort(), timeoutMs || REQ_TIMEOUT_MS);
     try {
@@ -701,5 +704,6 @@
     isMtpTensor: isMtpTensor,
     getCached: getCached,
     resolveUrl: resolveUrl,
+    setTransport: fn => { transport = typeof fn === "function" ? fn : null; },
   };
 })(globalThis);

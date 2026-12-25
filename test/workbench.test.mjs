@@ -190,7 +190,7 @@ test("工作台按网页版顺序展示六项分析，独立分析可直接打�
   assert.equal(opened[5].args.device_type,"950DT");
 });
 
-test("工作台首屏直接返回表单和进度组件，服务端不等待权重网络请求", async t => {
+test("工作台首屏直接返回表单和进度组件，权重请求改由父页同源转发", async t => {
   const { renderWorkbenchMemory } = await import("../src/tools/memory-calculator.js");
   const fetchMock = t.mock.method(globalThis, "fetch", async () => { throw Error("首屏不应请求权重"); });
   const html = await renderWorkbenchMemory({model:"DeepSeek-V4-Flash-0731",device_type:"950DT",tp:4,dp:2});
@@ -198,6 +198,8 @@ test("工作台首屏直接返回表单和进度组件，服务端不等待权�
   assert.ok(html.includes('id="weight-progress"'));
   assert.ok(html.includes('id="form-parallel"'));
   assert.ok(html.includes('"snapshot":null'));
+  assert.ok(html.includes('"proxy":true'));
+  assert.ok(html.includes("pae-workbench-checkpoint"));
   assert.ok(html.includes('"tp":4'));
   assert.ok(html.includes('"dp":2'));
 });
