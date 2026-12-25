@@ -2612,8 +2612,9 @@ function () {
     var ag = LAST_AG && LAST_AG.ag;
     return { ready: Boolean(ag), params: {
       dataset: vm.meta && vm.meta.name, model: vm.rec.model && vm.rec.model.id, form: vm.rec.form,
-      rank: cardNameOf(rankDirOf(vm.rec, sel.rk)), cards: vm.rec.ranks.length, kind: sel.kind,
+      rank: cardNameOf(rankDirOf(vm.rec, sel.rk)), cardKey: sel.rk, cards: vm.rec.ranks.length, kind: sel.kind,
       passIdx: sel.passIdx, chunkK: sel.chunkK, layerJ: sel.layerJ, stage: sel.st,
+      w0: sel.w0, w1: sel.w1,
       scope: LAST_AG && LAST_AG.label, t0: LAST_AG && LAST_AG.rng.t0, t1: LAST_AG && LAST_AG.rng.t1,
     }, result: ag ? { rows: ag.nRows, totalUs: ag.totals.durTotal } : null };
   };

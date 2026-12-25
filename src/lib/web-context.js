@@ -1,6 +1,7 @@
 import { ToolError } from "../errors.js";
 import { loadGroup, readRootMarker } from "../groups.js";
 import { loadWebStateForInjection, loadWebStateOutcome } from "./web-link.js";
+import { getWorkbenchContext } from "./workbench-context.js";
 import { TOOLS } from "../tools/definitions.js";
 
 const PROFILING_TOOLS = new Set([
@@ -271,11 +272,68 @@ async function injectBoundGroup(toolName, args, state) {
   return next;
 }
 
+function workbenchCard(params) {
+  const card = {};
+  if (typeof params.cardKey === "string" && params.cardKey) card.key = params.cardKey;
+  if (typeof params.rank === "string" && params.rank) card.label = params.rank;
+  const rank = {};
+  const match = typeof params.rank === "string" ? /^tp(\d+)·ep(\d+)·rank(\d+)$/.exec(params.rank) : null;
+  if (match) Object.assign(rank, { tp: Number(match[1]), ep: Number(match[2]), rn: Number(match[3]) });
+  if (Number.isInteger(params.stage)) rank.pp = params.stage;
+  if (Object.keys(rank).length) card.rank = rank;
+  return Object.keys(card).length ? card : null;
+}
+
+function workbenchSelectionParams(params) {
+  const kind = params.kind === "chunk" ? "pass" : params.kind;
+  if (!["file", "pass", "layer", "pre", "post"].includes(kind)) return null;
+  if (kind === "pass" && !Number.isInteger(params.passIdx)) return null;
+  if (kind === "layer" && !Number.isInteger(params.w0)) return null;
+  const selection = { kind };
+  for (const key of ["passIdx", "w0", "w1", "layerJ", "t0", "t1", "chunkK"]) {
+    if (Number.isFinite(params[key])) selection[key] = params[key];
+  }
+  if (Number.isFinite(params.stage)) selection.st = params.stage;
+  return selection;
+}
+
+function injectWorkbenchProfilingSelection(toolName, args) {
+  if (!PROFILING_TOOLS.has(toolName)) return args;
+  const context = getWorkbenchContext();
+  if (context.status === "unavailable" || context.page?.id !== "workload-analysis" ||
+      !context.group || context.page_state?.ready !== true) return args;
+  if (args.group !== undefined && args.group !== null && args.group !== context.group) return args;
+
+  const explicitCard = args.card !== undefined && args.card !== null && String(args.card).trim() !== "";
+  const params = context.page_state.params && typeof context.page_state.params === "object"
+    ? context.page_state.params : {};
+  const card = explicitCard ? null : workbenchCard(params);
+  const selection = card ? workbenchSelectionParams(params) : null;
+  return {
+    ...args,
+    group: args.group ?? context.group,
+    ...(selection ? {
+      __webSelection: {
+        card,
+        selection,
+        selection_label: typeof params.scope === "string" && params.scope ? params.scope : "独立工作台当前选择",
+      },
+    } : {}),
+  };
+}
+
 export async function injectWebContext(toolName, args) {
   if (!GROUP_BOUND_TOOLS.has(toolName)) return args;
-  if (args.group !== undefined && args.group !== null) return args;
-  if (MEMORY_TOOLS.has(toolName)) return injectWebMemoryContext(toolName, args);
+  if (MEMORY_TOOLS.has(toolName)) {
+    if (args.group !== undefined && args.group !== null) return args;
+    return injectWebMemoryContext(toolName, args);
+  }
+  if (args.group !== undefined && args.group !== null) {
+    return PROFILING_TOOLS.has(toolName) ? injectWorkbenchProfilingSelection(toolName, args) : args;
+  }
   const state = await loadWebStateForInjection();
-  if (!state || !state.paired || !state.browser_connected || !state.context) return args;
+  if (!state || !state.paired || !state.browser_connected || !state.context) {
+    return PROFILING_TOOLS.has(toolName) ? injectWorkbenchProfilingSelection(toolName, args) : args;
+  }
   return injectBoundGroup(toolName, args, state);
 }

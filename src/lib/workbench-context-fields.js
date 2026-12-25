@@ -46,7 +46,10 @@ const scheduler = {
 };
 
 const workload = {
-  params: { ...labels("dataset model form rank kind scope"), ...numbers("cards passIdx chunkK layerJ stage t0 t1") },
+  params: {
+    ...labels("dataset model form rank kind scope cardKey"),
+    ...numbers("cards passIdx chunkK layerJ w0 w1 stage t0 t1"),
+  },
   result: numbers("rows totalUs"),
 };
 
