@@ -62,11 +62,12 @@ http_headers = { X-PAE-Device = "初始化时自动生成的设备 ID" }
 日常使用时执行：
 
 ```powershell
-pae-bridge run --data-root D:\PAE数据 --local-port 8790
+pae-bridge run --data-root D:\PAE数据 --local-port 8790 --primary-frontend-url https://pae.example.com
 ```
 
 - `--data-root` 是存放 Profiling、日志、trace 和数据组的本地目录。
 - `--local-port` 是本地工作台端口；不指定时默认为 `8790`。
+- `--primary-frontend-url` 是原平台地址。第一次配置后会保存在永久设备身份中，后续启动不需要重复传入。
 
 数据桥启动后会自动连接云端。MCP 客户端不需要重新配置。
 
@@ -98,10 +99,12 @@ models/Qwen3.5-27B/profiling
 数据桥运行时，在浏览器打开：
 
 ```text
-http://127.0.0.1:8790/workbench
+http://127.0.0.1:8790/
 ```
 
 如果启动时修改了 `--local-port`，请把地址中的端口一起替换。
+
+统一入口会把原平台页面代理到本机，同时把页面上下文、数据组和分析结果接到本地数据桥。`/workbench` 仍保留为独立数据源管理入口；只有未配置 `--primary-frontend-url` 时才作为默认工作台。
 
 工作台支持：
 
@@ -118,8 +121,8 @@ http://127.0.0.1:8790/workbench
 
 ```json
 {
-  "url": "http://127.0.0.1:8790/workbench",
-  "base_url": "http://127.0.0.1:8790/workbench"
+  "url": "http://127.0.0.1:8790/",
+  "base_url": "http://127.0.0.1:8790/"
 }
 ```
 

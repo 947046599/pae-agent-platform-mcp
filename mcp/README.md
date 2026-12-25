@@ -53,14 +53,16 @@ pae-bridge init --gateway-url https://pae.example.com
 日常启动：
 
 ```powershell
-pae-bridge run --data-root D:\PAE数据 --local-port 8790
+pae-bridge run --data-root D:\PAE数据 --local-port 8790 --primary-frontend-url https://pae.example.com
 ```
 
 本地工作台：
 
 ```text
-http://127.0.0.1:8790/workbench
+http://127.0.0.1:8790/
 ```
+
+`--primary-frontend-url` 只需在首次切换到统一入口时传入；配置会写入这台电脑的永久设备身份，后续重启不需要重复携带。未配置该地址时，`/workbench` 仍作为独立数据源管理入口保留。
 
 大型 Profiling 不需要复制。可用 `--reference-root D:\ProfilingData`（可重复）授权原始目录根，再在工作台点“引用已有 Profiling 目录”，填写该根目录内的相对路径。数据组只保存授权根 ID、相对路径和显示名。
 

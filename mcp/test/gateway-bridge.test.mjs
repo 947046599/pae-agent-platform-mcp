@@ -69,7 +69,7 @@ function initBridge(gatewayUrl, root, name) {
   return child;
 }
 
-function runBridge(gatewayUrl, dataRoot, name) {
+function runBridge(gatewayUrl, dataRoot, name, extraEnv = {}) {
   const child = spawn(process.execPath, [BRIDGE_BIN, "run"], {
     cwd: MCP_ROOT,
     env: {
@@ -77,11 +77,48 @@ function runBridge(gatewayUrl, dataRoot, name) {
       PAE_MCP_DATA_ROOT: dataRoot,
       PAE_BRIDGE_LOCAL_HOST: "127.0.0.1",
       PAE_BRIDGE_LOCAL_PORT: "0",
+      PAE_PRIMARY_FRONTEND_URL: "",
+      ...extraEnv,
     },
     stdio: ["ignore", "pipe", "pipe"],
   });
   return child;
 }
+
+test("统一前端入口写入永久身份，后续启动无需重复传参", async (t) => {
+  const root = await makeTempRoot();
+  const gateway = await createGatewayServer({ host: "127.0.0.1", port: 0 });
+  let init;
+  let first;
+  let second;
+  t.after(async () => {
+    await stopBridge(first);
+    await stopBridge(second);
+    await stopBridge(init);
+    await gateway.close();
+    await removeTempRoot(root);
+  });
+
+  init = initBridge(gateway.baseUrl, root, "持久化入口测试");
+  await waitMarker(init, "PAE_BRIDGE_INITIALIZED ");
+  first = runBridge(gateway.baseUrl, root, "持久化入口测试", {
+    PAE_PRIMARY_FRONTEND_URL: "http://127.0.0.1:3000",
+  });
+  const firstReady = await waitMarker(first, "PAE_BRIDGE_READY ");
+  assert.match(firstReady.workbenchUrl, /^http:\/\/127\.0\.0\.1:\d+\/$/);
+  await stopBridge(first);
+  first = null;
+
+  const identity = JSON.parse(
+    await fsp.readFile(path.join(root, ".pae-bridge.json"), "utf8"),
+  );
+  assert.equal(identity.primaryFrontendUrl, "http://127.0.0.1:3000");
+  second = runBridge(gateway.baseUrl, root, "持久化入口测试", {
+    PAE_PRIMARY_FRONTEND_URL: "",
+  });
+  const secondReady = await waitMarker(second, "PAE_BRIDGE_READY ");
+  assert.match(secondReady.workbenchUrl, /^http:\/\/127\.0\.0\.1:\d+\/$/);
+});
 
 async function stopBridge(child) {
   if (!child || child.exitCode !== null || child.signalCode !== null) return;

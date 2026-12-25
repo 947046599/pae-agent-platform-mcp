@@ -97,6 +97,7 @@ export async function initLocalBridge(options = {}) {
     gatewayUrl,
     bridgeName: String(options.bridgeName || saved?.bridgeName || "PAE Bridge"),
     createdAt: saved?.createdAt || new Date().toISOString(),
+    ...(saved?.primaryFrontendUrl ? { primaryFrontendUrl: saved.primaryFrontendUrl } : {}),
   };
   await saveJson(stateFile, credential);
   const clientConfigFile = clientConfigPath(options.clientConfigFile, stateFile);
@@ -152,7 +153,10 @@ export async function runLocalBridge(options = {}) {
   const gatewayUrl = String(options.gatewayUrl || saved.gatewayUrl || "").replace(/\/+$/, "");
   if (!gatewayUrl) throw new Error("永久设备身份缺少网关地址");
   const primaryFrontendUrl = String(
-    options.primaryFrontendUrl || process.env.PAE_PRIMARY_FRONTEND_URL || "",
+    options.primaryFrontendUrl
+    || process.env.PAE_PRIMARY_FRONTEND_URL
+    || saved.primaryFrontendUrl
+    || "",
   ).trim();
 
   const localServer = options.localServer || await createHttpServer({
@@ -180,6 +184,7 @@ export async function runLocalBridge(options = {}) {
     deviceId: registered.deviceId,
     gatewayUrl,
     workbenchUrl,
+    ...(primaryFrontendUrl ? { primaryFrontendUrl } : {}),
   };
   await saveJson(stateFile, credential);
   let running = true;
