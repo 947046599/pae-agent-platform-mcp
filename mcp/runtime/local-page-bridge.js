@@ -1,6 +1,11 @@
 ;(function () {
   "use strict";
   if (window.__paeLocalPageBridgeStarted) return;
+  try {
+    if (window.parent !== window && new URLSearchParams(window.location.search).get("embed") === "1") return;
+  } catch (e) {
+    return;
+  }
   window.__paeLocalPageBridgeStarted = true;
 
   var PAGE_IDS = {

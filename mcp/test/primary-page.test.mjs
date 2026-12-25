@@ -7,6 +7,7 @@ import { getWorkbenchContext } from "../src/lib/workbench-context.js";
 import { callTool } from "../src/server.js";
 import fsp from "node:fs/promises";
 import path from "node:path";
+import vm from "node:vm";
 import { addWebLinkCsvGroup, makeTempRoot, removeTempRoot, writeManifest } from "./fixtures.mjs";
 import { configureReferenceRootStore } from "../src/reference-roots.js";
 
@@ -258,4 +259,34 @@ test("工作台直接选择 Profiling 目录并持久化为授权引用", async 
   configureReferenceRootStore(path.join(dataRoot, ".reference-roots.json"));
   const reloadedRoots = await fetch(base + "/local-api/reference-roots").then(response => response.json());
   assert.equal(reloadedRoots.roots.length, 1, "桥重启后仍能恢复用户直接选择的目录");
+});
+
+test("嵌入 iframe 不重复上报并抢占页面上下文", async () => {
+  const source = await fsp.readFile(
+    new URL("../runtime/local-page-bridge.js", import.meta.url),
+    "utf8",
+  );
+  let fetchCount = 0;
+  const child = {
+    parent: {},
+    location: { hash: "#workload-analysis", search: "?embed=1" },
+    crypto: { getRandomValues: (bytes) => bytes.fill(1) },
+    document: { hidden: false, addEventListener: () => {} },
+    addEventListener: () => {},
+    fetch: () => {
+      fetchCount++;
+      return Promise.resolve();
+    },
+  };
+  child.window = child;
+  vm.runInNewContext(source, {
+    window: child,
+    crypto: child.crypto,
+    location: child.location,
+    document: child.document,
+    fetch: child.fetch,
+    setInterval: () => 1,
+    setTimeout: (callback) => callback(),
+  });
+  assert.equal(fetchCount, 0);
 });
