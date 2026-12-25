@@ -53,6 +53,27 @@ test("tools/list 覆盖原 Agent 全部领域能力，且不暴露宿主通用�
   }
 });
 
+test("平台界面查询明确要求使用 MCP 上下文工具且禁止浏览器操作", async () => {
+  const { client, transport } = await connectServer();
+  try {
+    const instructions = client.getInstructions();
+    assert.match(instructions, /平台.*界面.*get_workbench_context/);
+    assert.match(instructions, /禁止.*浏览器|不得.*浏览器/);
+
+    const listed = await client.listTools();
+    const workbenchContext = listed.tools.find((tool) => tool.name === "get_workbench_context");
+    const webContext = listed.tools.find((tool) => tool.name === "get_web_context");
+    assert.ok(workbenchContext, "缺少 get_workbench_context");
+    assert.ok(webContext, "缺少 get_web_context");
+    assert.match(workbenchContext.description, /当前界面/);
+    assert.match(workbenchContext.description, /禁止.*浏览器|不要.*浏览器/);
+    assert.match(webContext.description, /当前界面/);
+    assert.match(webContext.description, /禁止.*浏览器|不要.*浏览器/);
+  } finally {
+    await transport.close();
+  }
+});
+
 test("prepare-group 脚本从本机原始文件建立数据组，工具即可读取", fixtureOptions.profilingAndScheduler, async () => {
   const root = await makeTempRoot();
   const sourceDir = await makeTempRoot();

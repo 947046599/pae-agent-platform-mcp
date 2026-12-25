@@ -65,7 +65,7 @@ export function createServer(workbenchUrl, options = {}) {
   const executeTool = options.executeTool || callTool;
   const resolveWorkbenchUrl = options.resolveWorkbenchUrl || (() => workbenchUrl);
   const instructions =
-    "PAE 分析 MCP。独立工作台的当前页面、刚改的参数或结果直接调用 get_workbench_context，无需操作浏览器。原平台联动使用 get_web_context。"
+    "PAE 分析 MCP。用户询问本平台、工作台或分析页面的当前界面、所在页面、页面状态、界面内容、刚改的参数或结果时，必须先调用 get_workbench_context；读取平台界面只使用 MCP 工具，禁止调用浏览器自动化、Computer Use 或桌面操作。上下文不可用时直接说明，并用 get_workbench 获取工作台入口，不要改用浏览器读取。已配对的原平台界面使用 get_web_context。"
     + "问「数据组里有什么 / 挂了哪些文件」时调用 get_workbench_mounts（即使数据根未登记，只要网页持有挂载信息就能返回清单与本地登记状态）。"
     + "问某个模型的结构、网络层或前向算子路径，直接调用 get_model_structure；无需数据根或网页配对。返回 text/html 资源链接，可经 resources/read 读取独立 HTML。"
     + "独立工作台使用 get_workbench 获得访问链接和当前挂载，manage_workbench 管理组，无需配对。"

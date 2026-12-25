@@ -25,12 +25,12 @@ const register = (tool) => tools.push(tool);
 
 register({
   name: "get_workbench",
-  description: "打开独立工作台，返回当前组及各组挂载文件，以及用户电脑上的本地数据桥工作台链接。所有用户使用相同云端 MCP 地址，本地工作台位于各自的 127.0.0.1，不需要登录或填写访问令牌。",
+  description: "打开独立工作台，返回当前组及各组挂载文件，以及用户电脑上的本地数据桥工作台链接。本工具只用于获取或打开工作台入口；查看平台当前界面时调用 get_workbench_context，不要操作浏览器。所有用户使用相同云端 MCP 地址，本地工作台位于各自的 127.0.0.1，不需要登录或填写访问令牌。",
   inputSchema: object({}),
 });
 register({
   name: "get_workbench_context",
-  description: "读取独立 MCP 工作台当前页面、数据组、实时参数、选择和结果。用户说这个页面、当前 TP 或刚改的参数时先调用。多标签页时读取最近使用的可见工作台，也可传 tab_id。无需浏览器控制或原平台配对。",
+  description: "读取独立 MCP 工作台当前界面、所在页面、数据组、实时参数、选择和结果。凡询问本平台、工作台或分析页面的当前界面、所在页面、页面状态或界面内容，先调用本工具；禁止使用浏览器、Computer Use 或桌面自动化读取平台页面。多标签页时读取最近使用的可见工作台，也可传 tab_id。无需浏览器控制或原平台配对。",
   inputSchema: object({ tab_id: { type: "string", pattern: "^[a-f0-9]{32}$" } }),
 });
 register({
@@ -339,7 +339,7 @@ register({
 
 register({
   name: "get_web_context",
-  description: "读取已配对网页会话的当前页面（page / page_state 摘要）、当前数据组、卡与选择（版本），以及本机数据组绑定关系。问「当前页在做什么 / 刚改了什么参数」时优先调用本工具。未配置/未配对/断线时返回可操作提示；回包不含令牌与原始数据。",
+  description: "读取已配对原平台网页会话的当前界面、所在页面（page / page_state 摘要）、当前数据组、卡与选择（版本），以及本机数据组绑定关系。凡询问已配对 PAE 平台的当前界面、页面状态、当前页在做什么或刚改了什么参数，优先调用本工具；禁止使用浏览器、Computer Use 或桌面自动化读取平台页面。未配置/未配对/断线时返回可操作提示；回包不含令牌与原始数据。",
   inputSchema: object({}),
 });
 
