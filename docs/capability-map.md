@@ -4,6 +4,7 @@
 
 | 能力 | MCP 工具 | 本地输入 |
 | --- | --- | --- |
+| 分析上下文 | `get_analysis_context` | 当前设备工作台页面、数据组和已激活 Skill |
 | 工作台 | `get_workbench`、`list_data_groups` | 可选数据根，用于管理数据组 |
 | AI 负载分析 | `get_workload_analyzer`、`get_overview`、`list_cards`、`get_hot_ops` 等 | Profiling 目录、CSV 或 ZIP |
 | 显存计算 | `get_memory_calculator`、`get_memory_context`、`estimate_memory` | 显式计算参数，或数据组中的 Profiling、服务日志和显存配置 |
@@ -13,7 +14,7 @@
 | 服务化日志 | `get_servicelog_context` | 混部日志，或 P 和 D 两份日志 |
 | 社区日报 | `search_community_prs`、`refresh_community_daily` | 无；直接读取公开上游并自动缓存 |
 | 使用说明和案例 | `get_usage_guide` | 内置页面及图片 |
-| 技能 | `list_skills`、`activate_skill`、`read_skill_file`、`skill_detect` | 内置技能目录，可选当前数据组 |
+| 技能 | `list_skills`、`activate_skill`、`read_skill_file`、`skill_detect` | 内置技能目录；按 MCP 会话激活后使用 |
 
 ## 当前工作台页面
 
@@ -22,6 +23,8 @@
 调用 `get_workbench_context` 可读取独立工作台的当前页面、当前数据组、表单参数和结果摘要。工具覆盖工作台首页、显存计算、调度仿真、AI 负载分析、Host 分析、模型结构和使用说明。打开工作台后会自动同步，客户端无需安装浏览器工具。
 
 `live` 表示有可见页面的最新快照，`background` 表示有近期后台快照，`unavailable` 表示没有可用页面。多标签页时默认选最近使用的可见页面，也可传回包中的 `tab_id`。显存或调度重新计算时可能返回 `ready: false`，完成后会更新结果。显存金额为每 rank 的 GiB，调度时延为秒，Host 和 Profiling 时长为微秒。
+
+领域工具需要先激活对应 Skill。`activate_skill` 会同时返回当前 `analysis_context`，其中包含页面、数据组、参数、结果摘要、上下文版本、Skill 目录和已激活 Skill。领域工具会自动使用当前页面和数据组默认参数，显式参数始终优先；响应中的 `analysis_context` 表示上下文版本变化，`context_meta` 表示版本未变化。需要主动刷新时调用 `get_analysis_context`。
 
 快照通过本地工作台同源接口同步，由用户电脑上的数据桥仅保留最近状态和白名单摘要。关闭页面或心跳到期后不再返回该页面；原始文件和访问令牌不会写入快照。
 

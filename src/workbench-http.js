@@ -46,7 +46,7 @@ async function writeFolder(req, directory, readBody) {
   if (!count) throw invalid("所选目录为空");
 }
 
-async function upload(req, url, readBody) {
+export async function upload(req, url, readBody) {
   const { group, slot, name, folder, add } = Object.fromEntries(url.searchParams);
   if (!group || !slots.includes(slot)) throw invalid("请选择数据组及数据类型");
   const size = Number(req.headers["content-length"]);

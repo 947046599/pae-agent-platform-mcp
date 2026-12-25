@@ -2,6 +2,7 @@ import { ToolError } from "../errors.js";
 import { loadGroup, readRootMarker } from "../groups.js";
 import { loadWebStateForInjection, loadWebStateOutcome } from "./web-link.js";
 import { getWorkbenchContext } from "./workbench-context.js";
+import { canonicalMemoryResult } from "./memory-result.js";
 import { TOOLS } from "../tools/definitions.js";
 
 const PROFILING_TOOLS = new Set([
@@ -109,7 +110,9 @@ function buildWebMemory(state) {
     ready: Boolean(params.model),
     params,
     sources,
-    result: hasFreshResult && pageState.result ? clampNested(pageState.result, 0) : null,
+    result: hasFreshResult && pageState.result
+      ? canonicalMemoryResult(clampNested(pageState.result, 0))
+      : null,
     web: {
       status: typeof state.status === "string" ? state.status.slice(0, 24) : null,
       session_id: typeof state.session_id === "string" ? state.session_id : null,

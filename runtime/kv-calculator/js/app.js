@@ -1293,16 +1293,12 @@
     const kv = state.result;
     const rank = kv?.combinations?.[0];
     if (rafPending || state.weightStatus !== "ready" || !rank || state.error) return { ready: false, params };
-    return { ready: true, params, result: {
-      gib: { npu_hbm: params.npu_hbm_gb, os_reserved: rank.os_reserved_gb, weight_per_rank: rank.weight_per_npu_gb,
-        peak_activation: rank.peak_activation_gb, non_torch: rank.non_torch_gb,
-        npu_graph: rank.npu_graph_gb, available_kv: rank.available_kv_gb },
-      pool: { tokens: rank.kv_cache_size, usable_blocks: rank.usable_blocks ?? Math.max(0, rank.num_blocks - 1),
-        block_size: rank.block_size, bytes_per_block: rank.bytes_per_block,
-        bytes_per_token: kv.kv_bytes_per_token, max_sequence_tokens: rank.single_max_tokens },
-      concurrency: { prefill: rank.pd_concurrency?.prefill?.total_concurrency,
-        decode: rank.pd_concurrency?.decode?.total_concurrency, effective: rank.runtime_meta?.blocks_fit_per_rank },
-    } };
+    if (typeof global.KVC?.resultSnapshot !== "function") return { ready: false, params };
+    let input = null;
+    try { input = JSON.parse(JSON.stringify(buildEffInput())); } catch (e) { input = null; }
+    const result = global.KVC.resultSnapshot(kv, input, null);
+    if (!result || result.error) return { ready: false, params };
+    return { ready: true, params, result };
   };
 
   KVC.app = {

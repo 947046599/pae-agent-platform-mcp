@@ -34,6 +34,40 @@ test("estimate_memory 在没有数据根时也能按显式参数计算并锁定�
   }
 });
 
+test("estimate_memory 同时返回明确的总并发与每 rank 并发字段", async () => {
+  const { client, transport } = await connectServer({ env: { PAE_MCP_DATA_ROOT: "", PAE_MCP_GROUP: "" } });
+  try {
+    const result = await callTool(client, "estimate_memory", {
+      model: "Qwen3-32B",
+      tp: 2,
+      dp: 2,
+      num_npus: 4,
+      input_len: 8192,
+      output_len: 512,
+      checkpoint_weight_gb_per_npu: 16,
+    });
+    assert.equal(result.result.isError, undefined, result.text);
+    assert.equal(result.data.concurrency.effective_total, 120);
+    assert.equal(result.data.concurrency.effective_per_rank, 60);
+    assert.equal(result.data.concurrency.effective, 120);
+    assert.equal(result.data.concurrency.memory_total, 120);
+    assert.equal(result.data.concurrency.memory_per_rank, 60);
+    assert.equal(result.data.concurrency.max_num_seqs_total, 128);
+    assert.equal(result.data.concurrency.max_num_seqs_per_rank, 64);
+    assert.equal(result.data.concurrency.blocks.admission_required, 64);
+    assert.equal(result.data.concurrency.prefill.per_rank, 64);
+    assert.equal(result.data.concurrency.decode.per_rank, 60);
+    assert.equal(result.data.caliber, "estimate");
+    assert.equal(result.data.assumptions.model, "Qwen3-32B");
+    assert.ok(Array.isArray(result.data.warnings));
+    assert.equal(result.data.pool.kv_bytes_per_token, 262144);
+    assert.equal(result.data.pool.bytes_per_token, 262144);
+    assert.equal(result.data.pool.max_sequence_tokens, 32768);
+  } finally {
+    await transport.close();
+  }
+});
+
 test("estimate_memory 缺模型/未知模型返回可读错误，不把缺失当成 0", async () => {
   const { client, transport } = await connectServer({ env: { PAE_MCP_DATA_ROOT: "", PAE_MCP_GROUP: "" } });
   try {

@@ -167,7 +167,7 @@ export async function activateSkill(id) {
     hostProvidedTools: item.tools.filter((name) => HOST_PROVIDED_TOOLS.includes(name)),
     references: await listReferences(item.id),
     ...capped,
-    requiresActivation: false,
+    requiresActivation: declaredOnServer.length > 0,
   };
 }
 

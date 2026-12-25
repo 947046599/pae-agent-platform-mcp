@@ -151,15 +151,20 @@ export async function runLocalBridge(options = {}) {
   if (!saved) throw new Error("未找到永久设备身份；请先运行 pae-bridge init");
   const gatewayUrl = String(options.gatewayUrl || saved.gatewayUrl || "").replace(/\/+$/, "");
   if (!gatewayUrl) throw new Error("永久设备身份缺少网关地址");
+  const primaryFrontendUrl = String(
+    options.primaryFrontendUrl || process.env.PAE_PRIMARY_FRONTEND_URL || "",
+  ).trim();
 
   const localServer = options.localServer || await createHttpServer({
     host: options.localHost || "127.0.0.1",
     port: options.localPort ?? 8790,
     authMode: "none",
     mcpEnabled: false,
+    primaryFrontendUrl,
   });
   const localPort = localServer.port;
-  const workbenchUrl = options.workbenchUrl || `http://127.0.0.1:${localPort}/workbench`;
+  const workbenchUrl = options.workbenchUrl
+    || (primaryFrontendUrl ? `http://127.0.0.1:${localPort}/` : `http://127.0.0.1:${localPort}/workbench`);
   let registered;
   try {
     registered = await registerDevice(gatewayUrl, saved, {

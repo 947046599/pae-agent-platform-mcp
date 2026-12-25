@@ -2,6 +2,8 @@ const number = value => typeof value === "number" && Number.isFinite(value) ? va
 const flag = value => typeof value === "boolean" ? value : undefined;
 const label = value => typeof value === "string" && value.length <= 192 && !/[\u0000-\u001f]|[A-Za-z]:[\\/]|https?:\/\/|(?:^|\s)[\\/]/i.test(value)
   ? value : undefined;
+const message = value => typeof value === "string" && value.length <= 500 && !/[\u0000-\u001f]|[A-Za-z]:[\\/]|https?:\/\/|(?:^|\s)[\\/]/i.test(value)
+  ? value : undefined;
 
 function shape(source, fields) {
   if (!source || typeof source !== "object" || Array.isArray(source)) return null;
@@ -16,6 +18,9 @@ function shape(source, fields) {
 
 const numbers = keys => Object.fromEntries(keys.split(" ").map(key => [key, number]));
 const labels = keys => Object.fromEntries(keys.split(" ").map(key => [key, label]));
+const messages = value => Array.isArray(value)
+  ? value.slice(0, 12).map(message).filter(Boolean)
+  : undefined;
 const parallel = numbers("dp tp pp ep");
 const hostStats = numbers("runningUs sleepingUs runnableUs preemptUs resourceUs irqUs switches migrations preemptCount resourceCount irqCount");
 
@@ -26,9 +31,30 @@ const memory = {
     enable_dsa_cp: flag,
   },
   result: {
-    gib: numbers("npu_hbm os_reserved weight_per_rank peak_activation non_torch npu_graph available_kv"),
-    pool: numbers("tokens usable_blocks block_size bytes_per_token max_sequence_tokens"),
-    concurrency: numbers("prefill decode effective"),
+    caliber: label,
+    feasibility: {
+      physical_fit: flag,
+      startup_fit: flag,
+      headroom_gib: number,
+      required_blocks: number,
+      feasible: flag,
+      reasons: messages,
+    },
+    warnings: messages,
+    assumptions: {
+      ...labels("model weight_repo quantization device_type kv_cache_dtype chat_template"),
+      ...numbers("num_npus tp input_len input_len_effective output_len max_model_len gpu_memory_utilization"),
+      chat_template_calibrated: flag,
+    },
+    combo: { ...numbers("dp tp ep"), label },
+    gib: numbers("npu_hbm os_reserved free_hbm vllm_budget weight_per_rank peak_activation non_torch npu_graph budget_per_rank auto_budget available_kv"),
+    pool: numbers("tokens num_blocks usable_blocks block_size bytes_per_block kv_bytes_per_token bytes_per_token logical_bytes_per_token max_sequence_tokens single_max_tokens"),
+    concurrency: {
+      ...numbers("effective effective_total effective_per_rank steady_end admission_wave1 memory memory_total memory_per_rank vllm max_model_len_vllm typical max_num_seqs max_num_seqs_total max_num_seqs_per_rank"),
+      blocks: numbers("admission_required peak_held end_held start_held sawtooth_delta"),
+      prefill: numbers("total per_rank admission_blocks resident_blocks single_max_tokens"),
+      decode: numbers("total per_rank remote_adm_blocks peak_held_blocks token_budget_ref_per_rank single_max_tokens"),
+    },
   },
 };
 

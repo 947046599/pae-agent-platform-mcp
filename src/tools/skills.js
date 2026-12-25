@@ -33,7 +33,7 @@ export async function handleListSkills() {
   return {
     ok: true,
     items: items.map(publicSkill),
-    note: "本服务器不保留浏览器激活状态：每次需要正文时直接调用 activate_skill(id)；fetch_url / read_fetch 为宿主联网工具，本服务器不提供抓取。",
+    note: "本服务器按 MCP 会话保留 Skill 激活状态：领域工具调用前需先 activate_skill(id)，新会话需要重新激活；fetch_url / read_fetch 为宿主联网工具，本服务器不提供抓取。",
   };
 }
 

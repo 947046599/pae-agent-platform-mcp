@@ -8,7 +8,7 @@ import path from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { createGatewayServer } from "../src/gateway-server.js";
-import { MCP_ROOT } from "./helpers.mjs";
+import { MCP_ROOT, callToolWithSkillActivation } from "./helpers.mjs";
 import { makeTempRoot, removeTempRoot, writeManifest } from "./fixtures.mjs";
 
 const BRIDGE_BIN = path.join(MCP_ROOT, "bin", "pae-bridge.js");
@@ -243,14 +243,15 @@ test("同一网关下两个本地数据桥自动获得独立通道，数据与�
     ["beta-group"],
   );
 
-  const foreign = await linkA.client.callTool({
-    name: "get_host_analyzer",
-    arguments: { group: "beta-group" },
-  });
+  const foreign = await callToolWithSkillActivation(
+    linkA.client,
+    "get_host_analyzer",
+    { group: "beta-group" },
+  );
   assert.equal(foreign.isError, true);
   assert.equal(foreign.structuredContent.error.code, "missing_group");
 
-  const hostPage = await linkA.client.callTool({ name: "get_host_analyzer", arguments: {} });
+  const hostPage = await callToolWithSkillActivation(linkA.client, "get_host_analyzer", {});
   assert.equal(hostPage.isError, undefined, JSON.stringify(hostPage.structuredContent));
   const resource = await linkA.client.readResource({ uri: hostPage.structuredContent.artifact.uri });
   assert.match(resource.contents[0].text, /Host/);

@@ -68,6 +68,7 @@ export function httpConfig(overrides = {}) {
       2 * 1024 * 1024,
       { name: "PAE_MCP_HTTP_BODY_LIMIT_BYTES", min: 1024, max: 32 * 1024 * 1024 },
     ),
+    primaryFrontendUrl: String(env.PAE_PRIMARY_FRONTEND_URL || "").trim(),
   };
   const merged = { ...base, ...overrides };
   if (Array.isArray(overrides.allowedOrigins)) merged.allowedOrigins = overrides.allowedOrigins.slice();
@@ -89,6 +90,11 @@ export function validateHttpConfig(config) {
   }
   if (!config.host || /[\s/]/.test(config.host)) {
     throw new Error("PAE_MCP_HTTP_HOST 不合法");
+  }
+  if (config.primaryFrontendUrl) {
+    const loopback = ["127.0.0.1", "localhost", "::1"].includes(String(config.host || "").trim().toLowerCase());
+    if (!loopback) throw new Error("PAE_PRIMARY_FRONTEND_URL 只允许在环回绑定模式下使用");
+    config.primaryFrontendUrl = validateHttpUrl(config.primaryFrontendUrl, "PAE_PRIMARY_FRONTEND_URL");
   }
   positiveInt(config.port, 0, { name: "PAE_MCP_HTTP_PORT", min: 0, max: 65535 });
   return config;

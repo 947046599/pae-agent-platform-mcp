@@ -106,17 +106,22 @@ export function getWorkbenchContext({ tab_id } = {}) {
   const { page, page_state, group, visible, updatedAt } = chosen;
   return {
     ok: true, status: visible ? "live" : "background", source: "workbench",
-    tab_id: chosen.tab_id, page, group, page_state, updated_at: new Date(updatedAt).toISOString(), tabs: choices,
+    tab_id: chosen.tab_id, page, group, page_state, updated_at: new Date(updatedAt).toISOString(),
+    age_ms: Math.max(0, Date.now() - updatedAt), stale: false, tabs: choices,
   };
 }
 
-export function liveWorkbenchAnalysis(page) {
+export function workbenchAnalysisSnapshot(page, { allowBackground = false, expectedGroup } = {}) {
   const current = getWorkbenchContext();
-  if (current.status !== "live" || current.page.id !== page) return null;
+  const readable = current.status === "live"
+    || (allowBackground && current.status === "background");
+  if (!readable || current.page.id !== page) return null;
+  if (expectedGroup != null && current.group !== expectedGroup) return null;
   const { ready, params = {}, result } = current.page_state;
   return {
     ok: true, group: current.group, ready, params, result,
-    source: current.source, tab_id: current.tab_id, updated_at: current.updated_at,
+    source: current.source, status: current.status, tab_id: current.tab_id,
+    updated_at: current.updated_at, age_ms: current.age_ms, stale: current.stale,
   };
 }
 
@@ -130,6 +135,11 @@ export function requestWorkbenchApply({ page, params, tab_id, expectedGroupId, w
     throw new ToolError("page_not_ready",
       `工作台当前在「${current.page?.title || "未知"}」页，不在「${workbenchPages[page]}」页；请先切换页面`,
       { current_page: current.page?.id || null, expected_page: page });
+  }
+  if (current.status !== "live") {
+    throw new ToolError("workbench_background",
+      `工作台「${workbenchPages[page]}」页当前在后台；请先切回该页面后再正式应用参数`,
+      { current_page: current.page?.id || null, status: current.status });
   }
   if (expectedGroupId && current.group && expectedGroupId !== current.group) {
     throw new ToolError("group_mismatch", "工作台当前数据组已切换，拒绝把旧请求应用到新数据组",

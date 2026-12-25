@@ -5,12 +5,17 @@
  * 保留 HTTP 会话、Origin 与请求体边界用于本地测试和内部调用，不提供独立对公部署入口。
  */
 import http from "node:http";
+import fs from "node:fs/promises";
 import { workbenchRequest } from "./workbench-http.js";
 import crypto from "node:crypto";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { createServer as createMcpServer } from "./server.js";
 import { httpConfig, validateHttpConfig, validateStartupConfig } from "./config.js";
 import { clearWebLinkSession, newWebLinkContext, runWithWebLinkContext } from "./lib/web-link.js";
+import { updateWorkbenchContext } from "./lib/workbench-context.js";
+import { proxyPrimary } from "./primary-proxy.js";
+import { localGroupRequest } from "./local-group-api.js";
+import { listReferenceRoots } from "./reference-roots.js";
 
 const NAME = "pae-local-data-plane";
 export const PROTOCOL_PATH = "/mcp";
@@ -60,6 +65,13 @@ function safeEqual(left, right) {
 function originAllowed(origin, allowedOrigins) {
   if (!origin || !String(origin).trim()) return true; // 非浏览器客户端（CLI/桌面）不发 Origin
   return allowedOrigins.includes(String(origin).trim());
+}
+
+function localSameOrigin(req) {
+  const host = String(req.headers.host || "");
+  if (!/^(127\.0\.0\.1|localhost|\[::1\])(?::\d+)?$/i.test(host)) return false;
+  const origin = req.headers.origin;
+  return !origin || origin === "http://" + host;
 }
 
 function readBody(req, limit) {
@@ -217,7 +229,7 @@ export async function createHttpServer(overrides = {}) {
     };
     // SDK 1.32.2 的 Server 单连接限制：每个 HTTP 会话一个独立 Server 实例
     const base = process.env.PAE_MCP_PUBLIC_URL || "http://" + (config.host === "0.0.0.0" ? "127.0.0.1" : config.host) + ":" + port;
-    record.server = createMcpServer(base.replace(/\/$/, "") + "/workbench");
+    record.server = createMcpServer(base.replace(/\/$/, "") + (config.primaryFrontendUrl ? "/" : "/workbench"));
     await record.server.connect(record.transport);
     await runWithWebLinkContext(record.webLink, () => record.transport.handleRequest(req, res, parsed));
   }
@@ -251,11 +263,52 @@ export async function createHttpServer(overrides = {}) {
       });
       return;
     }
+    if (url.pathname === "/local-api/health" && req.method === "GET") {
+      return sendJson(res, 200, {
+        ok: true,
+        primary_frontend: config.primaryFrontendUrl || null,
+        groups_api: 1,
+      });
+    }
+    if (url.pathname === "/local-api/page-bridge.js" && req.method === "GET") {
+      if (!localSameOrigin(req)) return sendJson(res, 403, { ok: false, message: "请从本机页面访问" });
+      const script = await fs.readFile(new URL("../runtime/local-page-bridge.js", import.meta.url), "utf8");
+      res.writeHead(200, {
+        "content-type": "application/javascript; charset=utf-8",
+        "cache-control": "no-store",
+        "content-length": Buffer.byteLength(script),
+      });
+      return res.end(script);
+    }
+    if (url.pathname === "/local-api/reference-roots" && req.method === "GET") {
+      if (!localSameOrigin(req)) return sendJson(res, 403, { ok: false, message: "请从本机同源页面访问" });
+      try {
+        return sendJson(res, 200, { ok: true, roots: await listReferenceRoots() });
+      } catch (error) {
+        return sendJson(res, 400, { ok: false, message: error.message || "读取授权根目录失败" });
+      }
+    }
+    if (url.pathname === "/local-api/context" && req.method === "POST") {
+      if (!localSameOrigin(req)) return sendJson(res, 403, { ok: false, message: "请从本机页面访问" });
+      try {
+        const snapshot = JSON.parse((await readBody(req, 16 * 1024)).toString("utf8"));
+        return sendJson(res, 200, updateWorkbenchContext(snapshot));
+      } catch {
+        return sendJson(res, 400, { ok: false, message: "页面上下文格式不合法" });
+      }
+    }
+    if (url.pathname === "/local-api/groups" || url.pathname.startsWith("/local-api/groups/")) {
+      if (!localSameOrigin(req)) return sendJson(res, 403, { ok: false, message: "请从本机同源页面访问" });
+      return localGroupRequest(req, res, url, { sendJson, readBody });
+    }
     if (url.pathname === "/workbench" || url.pathname.startsWith("/workbench/")) {
       if (url.pathname === "/workbench/upload") req.setTimeout(120000);
       const authorized = config.authMode === "none"
         || safeEqual(parseBearer(req.headers.authorization), config.token);
       return workbenchRequest(req, res, url, { config, authorized, readBody, sendJson });
+    }
+    if (config.primaryFrontendUrl && url.pathname !== PROTOCOL_PATH) {
+      return proxyPrimary(req, res, config.primaryFrontendUrl);
     }
     if (url.pathname !== PROTOCOL_PATH) {
       logLine(requestId, "ROUTE_NOT_FOUND", 404);

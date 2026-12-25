@@ -5,6 +5,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { createServer } from "../src/server.js";
 import { newWebLinkContext, runWithWebLinkContext } from "../src/lib/web-link.js";
+import { callToolWithSkillActivation } from "./helpers.mjs";
 
 const ENV_KEYS = [
   "PAE_MCP_DATA_ROOT", "PAE_MCP_GROUP", "PAE_MCP_WEB_URL",
@@ -47,7 +48,7 @@ async function connectInProcess(pairCode) {
 }
 
 async function callTool(client, name, args = {}) {
-  const result = await client.callTool({ name, arguments: args });
+  const result = await callToolWithSkillActivation(client, name, args);
   const text = (result.content || []).filter((c) => c.type === "text").map((c) => c.text).join("\n");
   return { result, text, data: result.structuredContent };
 }

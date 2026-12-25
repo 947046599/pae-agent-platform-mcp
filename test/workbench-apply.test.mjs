@@ -98,6 +98,17 @@ test("工作台未回执时返回 timeout，页面报错时回传失败原因", 
   assert.equal(rejected.data.message, "该页面不支持应用参数");
 });
 
+test("后台工作台快照不用于正式应用参数", async t => {
+  const { client, transport } = await connectServer();
+  t.after(() => transport.close());
+  const { data: workbench } = await callTool(client, "get_workbench");
+  await update(workbench.base_url, schedulerSnapshot(1, { visible: false, activate: false }));
+
+  const rejected = await callTool(client, "apply_scheduler_params", { mnbt: 8192, wait_ms: 150 });
+  assert.equal(rejected.result.isError, true);
+  assert.equal(rejected.data.error.code, "workbench_background");
+});
+
 test("apply_memory_params 同样写入工作台显存页并返回页面 result", async t => {
   const { client, transport } = await connectServer();
   t.after(() => transport.close());

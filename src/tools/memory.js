@@ -1,6 +1,7 @@
 import { ToolError } from "../errors.js";
 import { dataRoot, defaultGroupName, loadGroup } from "../groups.js";
 import { estimateMemory, loadKv, resolveModel } from "../lib/kv.js";
+import { canonicalMemoryResult } from "../lib/memory-result.js";
 import { getProfilingLayout, profilingSummaryForPrefill } from "../lib/profiling.js";
 import { loadServiceLogBundle, serviceLogContext } from "../lib/service-log.js";
 import { validateArgs } from "../validate.js";
@@ -128,8 +129,79 @@ function memoryArgsSchema() {
   return { ...ESTIMATE_SCHEMA, properties };
 }
 
+function workbenchSnapshotMeta(snapshot) {
+  return {
+    status: snapshot.status,
+    tab_id: snapshot.tab_id,
+    updated_at: snapshot.updated_at,
+    age_ms: snapshot.age_ms,
+    stale: snapshot.stale,
+  };
+}
+
+function workbenchWarnings(snapshot) {
+  if (snapshot.status !== "background") return [];
+  return [`当前使用后台工作台快照，快照时间约 ${snapshot.age_ms} 毫秒前`];
+}
+
+function workbenchSources(params) {
+  return Object.fromEntries(Object.keys(params || {}).map((key) => [key, "workbench"]));
+}
+
+async function optionalWorkbenchGroupContext(snapshot) {
+  const group = snapshot.group;
+  if (!group || !dataRoot()) return { context: null, error: null };
+  try {
+    const loaded = await loadGroup(group);
+    return { context: await buildMemoryContext(loaded), error: null };
+  } catch (error) {
+    if (error instanceof ToolError
+      && ["missing_data_root", "missing_group", "missing_manifest"].includes(error.code)) {
+      return { context: null, error };
+    }
+    throw error;
+  }
+}
+
+function workbenchMemoryResponse(snapshot, groupContext, groupError) {
+  const warnings = [
+    ...(groupContext
+      ? groupContext.warnings || []
+      : groupError ? [`数据组上下文不可用：${groupError.message}`] : []),
+    ...workbenchWarnings(snapshot),
+  ];
+  const params = { ...(groupContext?.params || {}), ...snapshot.params };
+  return {
+    ...(groupContext || {}),
+    ok: true,
+    group: snapshot.group || groupContext?.group || null,
+    name: groupContext?.name ?? null,
+    ready: snapshot.ready,
+    params,
+    sources: {
+      ...(groupContext?.sources || {}),
+      ...workbenchSources(snapshot.params),
+    },
+    result: canonicalMemoryResult(snapshot.result),
+    source: groupContext ? "workbench+group" : "workbench",
+    status: snapshot.status,
+    updated_at: snapshot.updated_at,
+    age_ms: snapshot.age_ms,
+    stale: snapshot.stale,
+    workbench: workbenchSnapshotMeta(snapshot),
+    group_context: groupContext || null,
+    missing: snapshot.ready ? [] : groupContext?.missing || ["当前工作台页面尚未完成计算"],
+    warnings,
+  };
+}
+
 export async function handleGetMemoryContext(args) {
   if (args.__webMemory) return args.__webMemory;
+  if (args.__workbenchContext) {
+    const snapshot = args.__workbenchContext;
+    const group = await optionalWorkbenchGroupContext(snapshot);
+    return workbenchMemoryResponse(snapshot, group.context, group.error);
+  }
   const loaded = await loadGroup(args.group);
   return buildMemoryContext(loaded);
 }
@@ -151,8 +223,32 @@ async function optionalGroupPrefill(args) {
   }
 }
 
+function workbenchMemoryPrefill(snapshot) {
+  const params = {};
+  for (const key of MEMORY_KEYS) {
+    if (snapshot.params?.[key] !== undefined && snapshot.params[key] !== null) {
+      params[key] = snapshot.params[key];
+    }
+  }
+  const weight = canonicalMemoryResult(snapshot.result)?.gib?.weight_per_rank;
+  if (params.checkpoint_weight_gb_per_npu === undefined
+    && typeof weight === "number" && Number.isFinite(weight)) {
+    params.checkpoint_weight_gb_per_npu = weight;
+  }
+  return {
+    group: snapshot.group,
+    source: "workbench",
+    name: "工作台当前显存页",
+    params,
+    sources: workbenchSources(params),
+    warnings: [],
+    ready: snapshot.ready,
+  };
+}
+
 export async function handleEstimateMemory(args) {
   const webMemory = args.__webMemory;
+  const workbenchMemory = args.__workbenchContext;
   const explicitOnly = args.__webExplicitOnly === true;
   let prefill = null;
   if (webMemory) {
@@ -172,21 +268,23 @@ export async function handleEstimateMemory(args) {
         { hint: "set_page_params_or_explicit" },
       );
     }
+  } else if (workbenchMemory) {
+    prefill = workbenchMemoryPrefill(workbenchMemory);
   } else if (!explicitOnly) {
     prefill = await optionalGroupPrefill(args);
   }
   const merged = { ...(prefill ? prefill.params : {}) };
   const sources = { ...(prefill ? prefill.sources : {}) };
-  if (webMemory) {
+  if (webMemory || workbenchMemory) {
     // 显式改了并行/卡数，或显式更换 model / quantization 时，
-    // 网页预填的每卡权重不再沿用（页面口径已变，交由引擎重新切分/读取）
+    // 页面预填的每卡权重不再沿用（页面口径已变，交由引擎重新切分/读取）
     const parallelChanged = ["tp", "num_npus", "dp", "ep"].some(
       (key) => args[key] !== undefined && args[key] !== null,
     );
     const explicitModel = args.model !== undefined && args.model !== null;
     const explicitQuant = args.quantization !== undefined && args.quantization !== null;
-    const modelChanged = explicitModel && String(args.model) !== String(webMemory.params.model || "");
-    const quantChanged = explicitQuant && String(args.quantization) !== String(webMemory.params.quantization || "");
+    const modelChanged = explicitModel && String(args.model) !== String(prefill?.params?.model || "");
+    const quantChanged = explicitQuant && String(args.quantization) !== String(prefill?.params?.quantization || "");
     if (parallelChanged || modelChanged || quantChanged) {
       delete merged.checkpoint_weight_gb_per_npu;
       delete sources.checkpoint_weight_gb_per_npu;

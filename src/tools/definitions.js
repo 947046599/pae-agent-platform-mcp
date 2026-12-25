@@ -24,6 +24,11 @@ const tools = [];
 const register = (tool) => tools.push(tool);
 
 register({
+  name: "get_analysis_context",
+  description: "读取当前设备的统一分析上下文：工作台页面、数据组与挂载摘要、当前页面参数和结果、上下文版本、Skill 目录与推荐 Skill。领域工具会自动使用当前上下文；用户明确询问当前页面状态时可调用本工具刷新。",
+  inputSchema: object({}),
+});
+register({
   name: "get_workbench",
   description: "打开独立工作台，返回当前组及各组挂载文件，以及用户电脑上的本地数据桥工作台链接。本工具只用于获取或打开工作台入口；查看平台当前界面时调用 get_workbench_context，不要操作浏览器。所有用户使用相同云端 MCP 地址，本地工作台位于各自的 127.0.0.1，不需要登录或填写访问令牌。",
   inputSchema: object({}),
@@ -133,13 +138,13 @@ for (const item of profiling) register(item);
 
 register({
   name: "get_memory_context",
-  description: "读取显存计算的当前状态：独立 MCP 工作台或配对网页显存页的实时参数与已算出的 result（gib / pool / concurrency 及来源），以及 Profiling / 服务日志预填参数。问当前显存并发、或刚改显存参数后，先调用本工具读已有 result；只有参数变化或没有现成结果时才用 estimate_memory 做 what-if。",
+  description: "读取显存计算当前状态：独立工作台或配对网页的当前参数、result（gib / pool / concurrency）和来源。后台标签页快照也可读取，返回 status、age_ms；同一数据组会合并 Profiling / 服务日志预填和 memory 配置。并发回答使用 effective_total / effective_per_rank；旧字段 effective 只是 effective_total 的兼容别名。问当前显存并发或刚改参数后先调用；只有参数变化或没有现成结果时才用 estimate_memory 做 what-if。",
   inputSchema: object({ group: GROUP }),
 });
 
 register({
   name: "estimate_memory",
-  description: "用本地 KV Cache 计算引擎做显存 what-if：估算每 rank 可用 KV 与预算链（GiB）。仅当参数变化或网页/数据组没有现成 result 时才调用；已有网页 result 时优先 get_memory_context.result，不要重复估算。可覆盖 model、quantization、device_type、num_npus、tp/dp/ep、input_len/output_len、chat_template、max_model_len、max_num_seqs、max_num_batched_tokens、gpu_memory_utilization、block_size、num_speculative_tokens、kv_cache_memory_gb、checkpoint_weight_gb_per_npu；无网页/日志时也能显式计算。数字只来自本工具返回。",
+  description: "用本地 KV Cache 计算引擎做显存 what-if：估算每 rank 可用 KV 与预算链（GiB）。仅当参数变化或网页/数据组没有现成 result 时才调用；已有网页 result 时优先 get_memory_context.result，不要重复估算。并发字段以 effective_total / effective_per_rank 为准，旧字段 effective 只是 total 的兼容别名。可覆盖 model、quantization、device_type、num_npus、tp/dp/ep、input_len/output_len、chat_template、max_model_len、max_num_seqs、max_num_batched_tokens、gpu_memory_utilization、block_size、num_speculative_tokens、kv_cache_memory_gb、checkpoint_weight_gb_per_npu；无网页/日志时也能显式计算。数字只来自本工具返回。",
   inputSchema: object({
     group: GROUP,
     model: { type: "string", minLength: 1, maxLength: 128 },
@@ -207,7 +212,7 @@ register({
 
 register({
   name: "get_scheduler_context",
-  description: "读取独立工作台调度页的当前参数和结果，或读取指定组的仿真基线。",
+  description: "读取独立工作台调度页的当前参数和结果，包括后台标签页的最近快照并返回 status、age_ms；也可读取指定组的仿真基线。",
   inputSchema: object({ group: GROUP }),
 });
 
@@ -250,7 +255,7 @@ register({
 
 register({
   name: "get_host_context",
-  description: "读取该组 Host CPU trace 的解析结果：文件、格式、summary、Top 线程列表（运行/被抢占/资源受限/中断/切换/迁移等），时长单位微秒。支持 ftrace、perf script、Chrome tracing JSON、已解析 csv/xlsx 及 gz/zip 封装。",
+  description: "读取 Host CPU trace 当前解析结果，后台标签页快照也可读取并返回 status、age_ms。包含文件、格式、summary、Top 线程列表（运行/被抢占/资源受限/中断/切换/迁移等），时长单位微秒；支持 ftrace、perf script、Chrome tracing JSON、已解析 csv/xlsx 及 gz/zip 封装。",
   inputSchema: object({ group: GROUP }),
 });
 
@@ -274,13 +279,13 @@ register({
 
 register({
   name: "list_skills",
-  description: "Discovery：列出 Skill 的 id、名称、描述与状态。需要正文时用 activate_skill。web-fetch 的能力由宿主的联网工具提供，本服务器不实现抓取。",
+  description: "Discovery：列出 Skill 的 id、名称、描述、状态、声明工具和当前 MCP 会话已激活列表。需要正文时用 activate_skill。web-fetch 的能力由宿主的联网工具提供，本服务器不实现抓取。",
   inputSchema: object({}),
 });
 
 register({
   name: "activate_skill",
-  description: "Activation：按 id 读取 Skill 的 SKILL.md 正文，并返回该 Skill 声明的工具列表。无需浏览器激活门控；每次调用独立返回正文。",
+  description: "Activation：激活当前 MCP 会话中的 Skill，读取 SKILL.md 正文、声明工具，并自动返回当前设备的 analysis_context（页面、数据组、参数、结果摘要、上下文版本）。领域工具在对应 Skill 激活前会被服务端拒绝。",
   inputSchema: object({
     id: { type: "string", minLength: 1, maxLength: 128, pattern: "^[a-z0-9][a-z0-9-]*$" },
   }, ["id"]),
@@ -288,7 +293,7 @@ register({
 
 register({
   name: "read_skill_file",
-  description: "读取 Skill 目录下的 references/ 补充材料（相对路径必须以 references/ 开头）。",
+  description: "读取已激活 Skill 的 references/ 补充材料（相对路径必须以 references/ 开头）；对应 Skill 尚未激活时返回 skill_not_activated。",
   inputSchema: object({
     id: { type: "string", minLength: 1, maxLength: 128, pattern: "^[a-z0-9][a-z0-9-]*$" },
     path: { type: "string", minLength: 1, maxLength: 256, pattern: "^references/[A-Za-z0-9._/-]+$" },

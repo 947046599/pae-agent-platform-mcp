@@ -59,6 +59,8 @@ test("平台界面查询明确要求使用 MCP 上下文工具且禁止浏览器
     const instructions = client.getInstructions();
     assert.match(instructions, /平台.*界面.*get_workbench_context/);
     assert.match(instructions, /禁止.*浏览器|不得.*浏览器/);
+    assert.match(instructions, /activate_skill/);
+    assert.match(instructions, /skill_not_activated/);
 
     const listed = await client.listTools();
     const workbenchContext = listed.tools.find((tool) => tool.name === "get_workbench_context");
@@ -69,6 +71,9 @@ test("平台界面查询明确要求使用 MCP 上下文工具且禁止浏览器
     assert.match(workbenchContext.description, /禁止.*浏览器|不要.*浏览器/);
     assert.match(webContext.description, /当前界面/);
     assert.match(webContext.description, /禁止.*浏览器|不要.*浏览器/);
+    const estimateMemory = listed.tools.find((tool) => tool.name === "estimate_memory");
+    assert.match(estimateMemory.description, /kv-calculator/);
+    assert.match(estimateMemory.description, /激活/);
   } finally {
     await transport.close();
   }

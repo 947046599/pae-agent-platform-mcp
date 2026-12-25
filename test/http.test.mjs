@@ -4,6 +4,7 @@ import http from "node:http";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { startHttpServer } from "../src/http-server.js";
+import { callToolWithSkillActivation } from "./helpers.mjs";
 
 /* 双网页会话中继：每个配对码一个会话，令牌各归各。 */
 function startTwoSessionRelay() {
@@ -101,7 +102,7 @@ async function connectHttp(url, token) {
 }
 
 async function callTool(client, name, args = {}) {
-  const result = await client.callTool({ name, arguments: args });
+  const result = await callToolWithSkillActivation(client, name, args);
   const text = (result.content || []).filter((c) => c.type === "text").map((c) => c.text).join("\n");
   return { result, text, data: result.structuredContent };
 }

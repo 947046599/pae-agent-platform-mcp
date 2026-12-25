@@ -4,6 +4,7 @@ import http from "node:http";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { createServer } from "../src/server.js";
+import { callToolWithSkillActivation } from "./helpers.mjs";
 import { newWebLinkContext, runWithWebLinkContext } from "../src/lib/web-link.js";
 import { makeTempRoot, removeTempRoot, writeManifest } from "./fixtures.mjs";
 
@@ -46,7 +47,7 @@ async function connectInProcess(pairCode) {
 }
 
 async function callTool(client, name, args = {}) {
-  const result = await client.callTool({ name, arguments: args });
+  const result = await callToolWithSkillActivation(client, name, args);
   const text = (result.content || []).filter((c) => c.type === "text").map((c) => c.text).join("\n");
   return { result, text, data: result.structuredContent };
 }
@@ -197,6 +198,9 @@ test("已配对在线且当前页为显存计算时，get_memory_context 返回�
         assert.equal(ctx.data.sources.tp, "web");
         assert.equal(ctx.data.result.caliber, "estimate");
         assert.equal(ctx.data.result.concurrency.effective, 61);
+        assert.equal(ctx.data.result.concurrency.effective_total, 61);
+        assert.equal(ctx.data.result.concurrency.memory_total, 30);
+        assert.equal(ctx.data.result.concurrency.max_num_seqs_total, 32);
         assert.equal(ctx.data.result.concurrency.max_num_seqs, 32);
         // vllm 参考口径保留但不等同有效上限
         assert.equal(ctx.data.result.concurrency.vllm, 128);

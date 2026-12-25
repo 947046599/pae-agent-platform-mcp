@@ -20,7 +20,8 @@
         "align_op",
         "get_host_apis",
         "search_host_apis",
-        "compare_host_apis"
+        "compare_host_apis",
+        "get_workload_analyzer"
       ],
       "hint": "#workload-analysis"
     },
@@ -30,7 +31,7 @@
       "description": "本地 KV Cache 计算器：估算每 rank 可用 KV / 权重 / 并发。用户问显存、KV Cache 或 memory 时使用。数字只能来自 estimate_memory，不要编造 GiB。",
       "handler": "local",
       "status": "ready",
-      "tools": ["get_memory_context", "estimate_memory", "skill_detect"],
+      "tools": ["get_memory_context", "estimate_memory", "get_memory_calculator", "apply_memory_params", "skill_detect"],
       "hint": "#kv-calculator"
     },
     {
@@ -39,7 +40,7 @@
       "description": "本地 vllm-ascend 调度 what-if：改 max-num-batched-tokens / max-num-seqs 等，看 TTFT、TPOT、E2EL。问调度、排队、mnbt、mns 时使用。PD混部与 PD分离策略不同（references/pd_mixed.md、pd_disagg.md）。降低首 token 延迟或每 token 延迟时使用 optimize_scheduler，单点试算使用 simulate_scheduler。",
       "handler": "local",
       "status": "ready",
-      "tools": ["get_scheduler_context", "simulate_scheduler", "optimize_scheduler", "skill_detect"],
+      "tools": ["get_scheduler_simulator", "get_scheduler_context", "simulate_scheduler", "optimize_scheduler", "apply_scheduler_params", "skill_detect"],
       "hint": "#vllm-scheduler"
     },
     {
@@ -48,7 +49,7 @@
       "description": "Host CPU 线程调度分析：上传 ftrace / perf script / tracing JSON 后查看 Top N 运行时长、被线程打断、资源受限、中断、切换与迁移。问 host trace、线程抢占或 CPU 迁移时使用。数字只能来自 get_host_context，不要编造时长。",
       "handler": "local",
       "status": "ready",
-      "tools": ["get_host_context", "skill_detect"],
+      "tools": ["get_host_analyzer", "get_host_context", "skill_detect"],
       "hint": "#host-analysis"
     },
     {
@@ -57,7 +58,7 @@
       "description": "平台怎么用、三则案例和可以怎么提问。用户问使用说明、使用场景、案例，或不知道该问什么时使用。不返回测量数字。",
       "handler": "local",
       "status": "ready",
-      "tools": [],
+      "tools": ["get_usage_guide"],
       "hint": "#guide"
     },
     {

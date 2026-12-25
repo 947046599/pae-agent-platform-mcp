@@ -1,5 +1,6 @@
 import { getWorkbench, manageWorkbench } from "./workbench.js";
 import { getWorkbenchContext } from "../lib/workbench-context.js";
+import { handleGetAnalysisContext } from "./analysis-context.js";
 import { handleMemoryCalculator } from "./memory-calculator.js";
 import { handleEstimateMemory, handleGetMemoryContext } from "./memory.js";
 import { handleListDataGroups } from "./groups.js";
@@ -25,6 +26,7 @@ import {
 } from "./web.js";
 
 export const HANDLERS = {
+  get_analysis_context: handleGetAnalysisContext,
   get_workbench: getWorkbench,
   get_workbench_context: getWorkbenchContext,
   manage_workbench: manageWorkbench,

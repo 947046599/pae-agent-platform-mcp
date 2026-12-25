@@ -77,9 +77,20 @@ export async function connectServer({ env = {}, pairCode } = {}) {
 }
 
 export async function callTool(client, name, args = {}) {
-  const result = await client.callTool({ name, arguments: args });
+  const result = await callToolWithSkillActivation(client, name, args);
   const text = (result.content || []).filter((c) => c.type === "text").map((c) => c.text).join("\n");
   return { result, text, data: result.structuredContent };
+}
+
+export async function callToolWithSkillActivation(client, name, args = {}) {
+  const result = await client.callTool({ name, arguments: args });
+  const error = result.structuredContent?.error;
+  if (!result.isError || error?.code !== "skill_not_activated") return result;
+  const skillId = error.details?.required_skill;
+  if (!skillId) return result;
+  const activated = await client.callTool({ name: "activate_skill", arguments: { id: skillId } });
+  if (activated.isError) return activated;
+  return client.callTool({ name, arguments: args });
 }
 
 export function assertNoAbsolutePath(value, label) {

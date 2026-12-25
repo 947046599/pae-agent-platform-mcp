@@ -1,10 +1,14 @@
 import fsp from "node:fs/promises";
+import { createReadStream } from "node:fs";
 import path from "node:path";
+import crypto from "node:crypto";
 import { createRequire } from "node:module";
+import readline from "node:readline";
 import { ToolError } from "../errors.js";
 import { resolveInsideAuthorized, resolveManifestPath, safeReadGroupFile } from "../groups.js";
 import { openZip } from "./zip.js";
 import { RUNTIME_ROOT } from "./runtime.js";
+import { createProfilingAggregator } from "./profiling-aggregate.js";
 
 const require = createRequire(import.meta.url);
 const MAX_KERNEL_CSV_BYTES = 768 * 1024 * 1024;
@@ -13,6 +17,9 @@ const MAX_ZIP_BYTES = 1024 * 1024 * 1024;
 const LINE = "ASCEND_PROFILER_OUTPUT";
 const LAYOUT_CACHE_LIMIT = 8;
 const FULL_SEG_CACHE_LIMIT = 8;
+const DEFAULT_PAGE_LIMIT = 5000;
+const MAX_PAGE_LIMIT = 10000;
+const DEFAULT_PAGE_THRESHOLD_BYTES = 8 * 1024 * 1024;
 
 let apis = null;
 
@@ -21,14 +28,14 @@ export function loadProfilingApis() {
   const wa = path.join(RUNTIME_ROOT, "workload-analysis", "js");
   const csv = require(path.join(wa, "csv.js"));
   const models = require(path.join(wa, "models.js"));
-  require(path.join(wa, "stats.js"));
-  require(path.join(wa, "seg.js"));
+  const stats = require(path.join(wa, "stats.js"));
+  const seg = require(path.join(wa, "seg.js"));
   const dataset = require(path.join(wa, "dataset.js"));
   const parseWorker = require(path.join(wa, "parse.worker.js"));
   const scanner = require(path.join(wa, "scanner.js"));
   const profiling = require(path.join(RUNTIME_ROOT, "query", "profiling.js"));
   const hostApi = require(path.join(RUNTIME_ROOT, "query", "host_api.js"));
-  apis = { csv, models, dataset, parseWorker, scanner, profiling, hostApi };
+  apis = { csv, models, stats, seg, dataset, parseWorker, scanner, profiling, hostApi };
   return apis;
 }
 
@@ -328,9 +335,7 @@ async function buildLayout(loaded, inspected) {
       continue;
     }
     try {
-      const buffer = await readTargetFile(loaded, target, "kernel", MAX_KERNEL_CSV_BYTES);
-      const text = buffer.toString("utf8");
-      const parsed = P.parseWorker.parseText(text, target.key);
+      const parsed = await parseSlimFromStream(loaded, target);
       if (parsed.err) ranks.push({ ...meta, err: parsed.err });
       else {
         ranks.push({ ...meta, seg: parsed.seg });
@@ -353,6 +358,7 @@ async function buildLayout(loaded, inspected) {
   const defaultKey = repKey || fallback || targetMap.keys().next().value || null;
   return {
     key: `${loaded.group}:${loaded.manifestStamp}:${stamp}`,
+    sourceVersion: crypto.createHash("sha256").update(stamp).digest("hex").slice(0, 16),
     group: loaded.group,
     source,
     rec: assembled,
@@ -362,6 +368,413 @@ async function buildLayout(loaded, inspected) {
     label,
     fullSegs: new Map(),
   };
+}
+
+function tokenShapeDim(value) {
+  if (value === null || value === undefined || value === "") return null;
+  let best = null;
+  for (const part of String(value).split(/[;|]/)) {
+    const match = part.match(/(\d+)/);
+    if (!match) continue;
+    const dimension = Number(match[1]);
+    if (Number.isFinite(dimension) && dimension > 0 && (best === null || dimension > best)) best = dimension;
+  }
+  return best;
+}
+
+async function parseSlimFromStream(loaded, target) {
+  const P = loadProfilingApis();
+  const sem = P.models.SEMANTICS;
+  let sourceHeader = null;
+  let sourceMap = null;
+  let columns = null;
+  let header = null;
+  let map = null;
+  const rows = [];
+  for await (const line of targetLinesForTarget(loaded, target)) {
+    if (!line) continue;
+    const parsedLine = P.csv.parseCsvText(line);
+    if (!parsedLine.length) continue;
+    const row = parsedLine[0];
+    if (!sourceHeader) {
+      sourceHeader = row;
+      sourceMap = P.csv.buildHeaderMap(sourceHeader, P.stats.headerWanted(sem));
+      columns = ["name", "start", "dur", "shapes"]
+        .filter((key) => sourceMap.has(key))
+        .map((key) => ({ key, index: sourceMap.index[key], header: sourceHeader[sourceMap.index[key]] }));
+      header = columns.map((column) => column.header);
+      map = P.csv.buildHeaderMap(header, P.stats.headerWanted(sem));
+      rows.push(header);
+      continue;
+    }
+    rows.push(columns.map((column) => {
+      if (column.key !== "shapes") return row[column.index];
+      const dimension = tokenShapeDim(row[column.index]);
+      return dimension === null ? "" : String(dimension);
+    }));
+  }
+  if (!header) return { err: `${target.key} 文件为空` };
+  try {
+    const seg = P.seg.parse(rows, map, sem, {});
+    return { seg: P.parseWorker.slimSeg(seg) };
+  } catch (error) {
+    return { err: error?.message ? String(error.message) : `${target.key} 解析异常` };
+  }
+}
+
+function storeRecord(loaded, layout) {
+  const P = loadProfilingApis();
+  const createdAt = Number(loaded.manifest?.clientState?.createdAt);
+  const fallbackCreatedAt = Math.floor(Number(loaded.manifestStamp) || 0);
+  return {
+    ...layout.rec,
+    id: loaded.group,
+    name: layout.label,
+    createdAt: createdAt > 0 ? createdAt : fallbackCreatedAt,
+    _ver: P.dataset.ENGINE_VER,
+  };
+}
+
+export async function getProfilingSegment(loaded, key, full = false) {
+  const payload = await getProfilingSegmentPayload(loaded, key, { full });
+  return payload.segment;
+}
+
+function pageThresholdBytes() {
+  const raw = Number(process.env.PAE_PROFILING_PAGE_THRESHOLD_BYTES);
+  return Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : DEFAULT_PAGE_THRESHOLD_BYTES;
+}
+
+async function targetBytes(loaded, layout, key) {
+  const target = layout.targetMap.get(String(key || ""));
+  if (!target) throw new ToolError("invalid_argument", "没有这张卡");
+  const source = target.fs ? target.kernelPath : target.zipPath;
+  if (!source) throw new ToolError("missing_data", "该卡缺少 Profiling 源文件");
+  const real = await resolveInsideAuthorized(loaded, source);
+  return (await fsp.stat(real)).size;
+}
+
+export async function getProfilingSegmentPayload(loaded, key, { full = false } = {}) {
+  const layout = await getProfilingLayout(loaded);
+  const cardKey = String(key || "");
+  if (!layout.targetMap.has(cardKey)) {
+    throw new ToolError("invalid_argument", "没有这张卡");
+  }
+  const segment = layout.slimSegs.get(cardKey);
+  if (!segment) throw new ToolError("missing_data", "该卡没有可用的 Profiling 结构");
+  if (!full) {
+    return { mode: "slim", segment, source_version: layout.sourceVersion };
+  }
+  const sourceBytes = await targetBytes(loaded, layout, cardKey);
+  if (sourceBytes > pageThresholdBytes()) {
+    return {
+      mode: "paged",
+      segment,
+      source_bytes: sourceBytes,
+      source_version: layout.sourceVersion,
+    };
+  }
+  return {
+    mode: "full",
+    segment: await fullSegFor(loaded, layout, cardKey),
+    source_bytes: sourceBytes,
+    source_version: layout.sourceVersion,
+  };
+}
+
+async function* targetLinesForTarget(loaded, target) {
+  if (target.fs) {
+    const real = await resolveInsideAuthorized(loaded, target.kernelPath);
+    const input = createReadStream(real, { encoding: "utf8", highWaterMark: 64 * 1024 });
+    const lines = readline.createInterface({ input, crlfDelay: Infinity });
+    try {
+      for await (const line of lines) yield line;
+    } finally {
+      lines.close();
+      input.destroy();
+    }
+    return;
+  }
+  const buffer = await readTargetFile(loaded, target, "kernel", MAX_KERNEL_CSV_BYTES);
+  for (const line of buffer.toString("utf8").split(/\r\n|\n|\r/)) yield line;
+}
+
+async function* targetLines(loaded, layout, key) {
+  const target = layout.targetMap.get(key);
+  if (!target) throw new ToolError("invalid_argument", "没有这张卡");
+  yield* targetLinesForTarget(loaded, target);
+}
+
+function pageLimit(value) {
+  const configured = Number(process.env.PAE_PROFILING_PAGE_LIMIT);
+  const cap = Number.isFinite(configured) && configured > 0
+    ? Math.min(Math.floor(configured), MAX_PAGE_LIMIT)
+    : MAX_PAGE_LIMIT;
+  const number = Number(value);
+  if (!Number.isFinite(number) || number < 1) return Math.min(DEFAULT_PAGE_LIMIT, cap);
+  return Math.min(Math.floor(number), cap);
+}
+
+function optionalTime(value) {
+  if (value === undefined || value === null || value === "") return null;
+  const number = Number(value);
+  return Number.isFinite(number) ? number : null;
+}
+
+export async function getProfilingSegmentPage(loaded, key, request = {}) {
+  const layout = await getProfilingLayout(loaded);
+  const cardKey = String(key || "");
+  const slim = layout.slimSegs.get(cardKey);
+  if (!layout.targetMap.has(cardKey) || !slim) {
+    throw new ToolError("invalid_argument", "没有这张卡");
+  }
+  const P = loadProfilingApis();
+  const limit = pageLimit(request.limit);
+  const skip = Math.max(0, Math.floor(Number(request.row_start) || 0));
+  const t0 = optionalTime(request.t0);
+  const t1 = optionalTime(request.t1);
+  const rows = [];
+  let header = null;
+  let map = null;
+  let matched = 0;
+  let startIndex = null;
+  let hasMore = false;
+
+  for await (const line of targetLines(loaded, layout, cardKey)) {
+    if (!line) continue;
+    const parsed = P.csv.parseCsvText(line);
+    if (!parsed.length) continue;
+    const row = parsed[0];
+    if (!header) {
+      header = row;
+      map = P.csv.buildHeaderMap(header, P.stats.headerWanted(P.models.SEMANTICS));
+      startIndex = map.has("start") ? map.index.start : null;
+      continue;
+    }
+    if (t0 !== null || t1 !== null) {
+      const start = startIndex === null ? null : P.csv.num(row[startIndex]);
+      if (start === null) continue;
+      const relative = start - (Number(slim.minStart) || 0);
+      if (t0 !== null && relative < t0) continue;
+      if (t1 !== null && relative > t1) continue;
+    }
+    if (matched++ < skip) continue;
+    rows.push(row);
+    if (rows.length > limit) {
+      rows.pop();
+      hasMore = true;
+      break;
+    }
+  }
+  return {
+    header,
+    map,
+    rows,
+    next_start: skip + rows.length,
+    has_more: hasMore,
+    source_version: layout.sourceVersion,
+  };
+}
+
+export async function getProfilingSegmentAggregate(loaded, key, request = {}) {
+  const layout = await getProfilingLayout(loaded);
+  const cardKey = String(key || "");
+  const slim = layout.slimSegs.get(cardKey);
+  if (!layout.targetMap.has(cardKey) || !slim) {
+    throw new ToolError("invalid_argument", "没有这张卡");
+  }
+  const P = loadProfilingApis();
+  let header = null;
+  let map = null;
+  let aggregator = null;
+  for await (const line of targetLines(loaded, layout, cardKey)) {
+    if (!line) continue;
+    const parsed = P.csv.parseCsvText(line);
+    if (!parsed.length) continue;
+    const row = parsed[0];
+    if (!header) {
+      header = row;
+      map = P.csv.buildHeaderMap(header, P.stats.headerWanted(P.models.SEMANTICS));
+      aggregator = createProfilingAggregator({
+        csv: P.csv,
+        map,
+        minStart: slim.minStart,
+        sem: P.models.SEMANTICS,
+        t0: optionalTime(request.t0),
+        t1: optionalTime(request.t1),
+        filter: request.filter,
+      });
+      continue;
+    }
+    aggregator.add(row);
+  }
+  return {
+    source_version: layout.sourceVersion,
+    ...(aggregator ? aggregator.finish() : createProfilingAggregator({
+      csv: P.csv,
+      map: P.csv.buildHeaderMap([], {}),
+      minStart: 0,
+      sem: P.models.SEMANTICS,
+    }).finish()),
+  };
+}
+
+function passModelWindows(seg, pass) {
+  const windows = [];
+  for (let index = pass.winLo; index <= pass.winHi; index++) {
+    const item = seg.windows[index];
+    if (item && !item.short && !item.tail && !item.spec) windows.push(item);
+  }
+  return windows;
+}
+
+function syntheticMap(P) {
+  return P.csv.buildHeaderMap(
+    ["Name", "Start Time(us)", "Duration(us)"],
+    P.stats.headerWanted(P.models.SEMANTICS),
+  );
+}
+
+function windowIndexAt(windows, relativeStart) {
+  let low = 0;
+  let high = windows.length - 1;
+  let hit = -1;
+  while (low <= high) {
+    const middle = (low + high) >> 1;
+    if (windows[middle].s <= relativeStart) {
+      hit = middle;
+      low = middle + 1;
+    } else {
+      high = middle - 1;
+    }
+  }
+  return hit >= 0 && relativeStart < windows[hit].e ? hit : -1;
+}
+
+function gapPoint(windows, from, to) {
+  let cursor = from;
+  for (const item of windows) {
+    if (item.e <= from) continue;
+    if (item.s >= to) break;
+    if (item.s > cursor) return cursor + Math.min(1, (item.s - cursor) / 2);
+    cursor = Math.max(cursor, item.e);
+    if (cursor >= to) return null;
+  }
+  return cursor < to ? cursor + Math.min(1, (to - cursor) / 2) : null;
+}
+
+async function syntheticSegFromStream(loaded, layout, key, rec) {
+  const P = loadProfilingApis();
+  const slim = layout.slimSegs.get(key);
+  if (!slim) return null;
+  const busy = new Array((slim.windows || []).length).fill(0);
+  const primaryIndex = rec.form === "whole" ? (rec.primaryIdx || 0) : -1;
+  const primaryPass = primaryIndex >= 0 ? slim.passes[primaryIndex] : null;
+  const primaryWindows = primaryPass ? passModelWindows(slim, primaryPass) : [];
+  const firstE = primaryWindows.length ? primaryWindows[primaryWindows.length - 1].e : null;
+  const modelStart = Number(rec.summary?.modelStartUs);
+  const modelEnd = Number(rec.summary?.modelEndUs);
+  let pre = 0;
+  let mainTotal = 0;
+  let post = 0;
+  let headerMap = null;
+  let startIndex = null;
+  let durationIndex = null;
+  for await (const line of targetLines(loaded, layout, key)) {
+    if (!line) continue;
+    const parsed = P.csv.parseCsvText(line);
+    if (!parsed.length) continue;
+    const row = parsed[0];
+    if (!headerMap) {
+      headerMap = P.csv.buildHeaderMap(row, P.stats.headerWanted(P.models.SEMANTICS));
+      startIndex = headerMap.has("start") ? headerMap.index.start : null;
+      durationIndex = headerMap.has("dur") ? headerMap.index.dur : null;
+      continue;
+    }
+    const absolute = startIndex === null ? null : P.csv.num(row[startIndex]);
+    const duration = durationIndex === null ? null : P.csv.num(row[durationIndex]);
+    if (absolute === null || duration === null || duration <= 0) continue;
+    const relative = absolute - (Number(slim.minStart) || 0);
+    const hit = windowIndexAt(slim.windows || [], relative);
+    if (hit >= 0) busy[hit] += duration;
+    if (rec.form === "whole" && Number.isFinite(modelStart) && Number.isFinite(modelEnd) && firstE !== null) {
+      if (relative < modelStart) pre += duration;
+      else if (relative < firstE) mainTotal += duration;
+      else if (relative < modelEnd) post += duration;
+    }
+  }
+  const rows = [["Name", "Start Time(us)", "Duration(us)"]];
+  const base = Number(slim.minStart) || 0;
+  for (let index = 0; index < busy.length; index++) {
+    if (busy[index] > 0) {
+      rows.push(["__window_total__", String(base + slim.windows[index].s), String(busy[index])]);
+    }
+  }
+  if (rec.form === "whole" && Number.isFinite(modelStart) && Number.isFinite(modelEnd) && firstE !== null) {
+    if (pre > 0 && modelStart > 0) {
+      rows.push(["__pre_total__", String(base + modelStart / 2), String(pre)]);
+    }
+    const busyInPrimary = primaryWindows.reduce((sum, item) => sum + (busy[item.k] || 0), 0);
+    const gap = Math.max(0, mainTotal - busyInPrimary);
+    const gapAt = gap > 0 ? gapPoint(primaryWindows, modelStart, firstE) : null;
+    if (gapAt !== null) rows.push(["__gap_total__", String(base + gapAt), String(gap)]);
+    if (post > 0 && modelEnd > firstE) {
+      rows.push(["__post_total__", String(base + (firstE + modelEnd) / 2), String(post)]);
+    }
+  }
+  if (rows.length === 1) rows.push(["__empty__", String(base), "0"]);
+  rows.sort((left, right) => Number(left[1]) - Number(right[1]));
+  return { ...slim, rows, map: syntheticMap(P) };
+}
+
+export async function getCompactProfilingState(loaded, layout = null) {
+  const selected = layout || await getProfilingLayout(loaded);
+  const P = loadProfilingApis();
+  const state = probeState(selected);
+  const segs = new Map(selected.slimSegs);
+  const keys = [];
+  for (const stage of selected.rec.stages || []) {
+    if (stage.repKey && !keys.includes(stage.repKey)) keys.push(stage.repKey);
+  }
+  if (!keys.length && selected.defaultKey) keys.push(selected.defaultKey);
+  for (const key of keys) {
+    const synthetic = await syntheticSegFromStream(loaded, selected, key, selected.rec);
+    if (synthetic) segs.set(key, synthetic);
+  }
+  state.segs = segs;
+  state.sel = { ...state.sel, kind: "file" };
+  delete state.cardKey;
+  return state;
+}
+
+async function profilingSnapshot(loaded, layout) {
+  const P = loadProfilingApis();
+  const state = await buildProfilingState(loaded, layout, [layout.defaultKey]);
+  const api = P.profiling.withState(state);
+  const overview = api.get_overview({});
+  const modules = api.get_module_breakdown({});
+  const hotOps = api.get_hot_ops({ topN: 20, scope: "current" });
+  const hotOpsFile = api.get_hot_ops({ topN: 20, scope: "file" });
+  const phaseTimings = typeof api.get_phase_timings === "function"
+    ? api.get_phase_timings({})
+    : null;
+  const chunkModules = {};
+  const chunkCount = Math.min(Math.max(Number(overview.chunks) || 0, 0), 6);
+  for (let chunkK = 1; chunkK <= chunkCount; chunkK++) {
+    chunkModules[chunkK] = api.get_module_breakdown({ chunkK });
+  }
+  return { overview, modules, hot_ops: hotOps, hot_ops_file: hotOpsFile, phase_timings: phaseTimings, chunk_modules: chunkModules };
+}
+
+export async function getProfilingStore(loaded, { includeSnapshot = true } = {}) {
+  const layout = await getProfilingLayout(loaded);
+  const store = {
+    record: storeRecord(loaded, layout),
+    segment_keys: Array.from(layout.slimSegs.keys()),
+    source_version: layout.sourceVersion,
+  };
+  if (includeSnapshot) store.snapshot = await profilingSnapshot(loaded, layout);
+  return store;
 }
 
 export async function getProfilingLayout(loaded) {
@@ -384,8 +797,8 @@ export async function getProfilingLayout(loaded) {
   return promise;
 }
 
-async function fullSegFor(loaded, layout, cardKey) {
-  if (layout.fullSegs.has(cardKey)) {
+async function fullSegFor(loaded, layout, cardKey, { cache = true } = {}) {
+  if (cache && layout.fullSegs.has(cardKey)) {
     const seg = layout.fullSegs.get(cardKey);
     layout.fullSegs.delete(cardKey);
     layout.fullSegs.set(cardKey, seg);
@@ -397,8 +810,10 @@ async function fullSegFor(loaded, layout, cardKey) {
   const buffer = await readTargetFile(loaded, target, "kernel", MAX_KERNEL_CSV_BYTES);
   const seg = P.parseWorker.parseFull(buffer.toString("utf8"), cardKey);
   if (seg.err) throw new ToolError("parse_failed", "该卡 kernel_details.csv 解析失败");
-  layout.fullSegs.set(cardKey, seg);
-  evictOldest(layout.fullSegs, FULL_SEG_CACHE_LIMIT);
+  if (cache) {
+    layout.fullSegs.set(cardKey, seg);
+    evictOldest(layout.fullSegs, FULL_SEG_CACHE_LIMIT);
+  }
   return seg;
 }
 
@@ -428,7 +843,8 @@ export async function buildProfilingState(loaded, layout, keySpecs = [], options
   const segs = new Map(layout.slimSegs);
   for (const key of keys) {
     if (!layout.slimSegs.has(key)) continue;
-    const full = await fullSegFor(loaded, layout, key);
+    const large = await targetBytes(loaded, layout, key) > pageThresholdBytes();
+    const full = await fullSegFor(loaded, layout, key, { cache: !large });
     segs.set(key, full);
   }
   const state = { ...probe, segs };

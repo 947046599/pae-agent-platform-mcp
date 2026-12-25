@@ -111,7 +111,7 @@ if (typeof importScripts === 'function' && typeof self !== 'undefined') {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { parseText: parseText, parseFull: parseFull };
+  module.exports = { parseText: parseText, parseFull: parseFull, slimSeg: slimSeg };
 } else if (typeof importScripts !== 'function') {
   // 主线程 classic <script> 场景：直接暴露 parseText/parseFull
   // （Node/worker 分支上方已各自 return）

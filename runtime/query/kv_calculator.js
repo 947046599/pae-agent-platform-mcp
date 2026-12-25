@@ -103,10 +103,15 @@
     return {
       ok: true,
       caliber: "estimate",
+      feasibility: c.runtime_meta && c.runtime_meta.feasibility ? c.runtime_meta.feasibility : undefined,
+      warnings: c.runtime_meta && Array.isArray(c.runtime_meta.warnings) ? c.runtime_meta.warnings : [],
       assumptions: {
         model: input && input.model,
+        weight_repo: input && input.weight_repo,
         quantization: input && input.quantization,
         device_type: input && input.device_type,
+        kv_cache_dtype: c.runtime_meta && c.runtime_meta.kv_cache_dtype
+          ? c.runtime_meta.kv_cache_dtype : (input && input.kv_cache_dtype) || "auto",
         num_npus: input && input.num_npus,
         tp: serving.tp,
         input_len: input && input.input_len,
@@ -128,6 +133,8 @@
         non_torch: c.non_torch_gb,
         npu_graph: c.npu_graph_gb,
         budget_per_rank: c.budget_per_npu_gb,
+        auto_budget: c.runtime_meta && c.runtime_meta.auto_budget_gib != null
+          ? c.runtime_meta.auto_budget_gib : undefined,
         available_kv: c.available_kv_gb,
       },
       pool: {
@@ -137,18 +144,24 @@
         block_size: c.block_size,
         bytes_per_block: c.bytes_per_block,
         kv_bytes_per_token: result.kv_bytes_per_token,
+        bytes_per_token: result.kv_bytes_per_token,
+        logical_bytes_per_token: result.kv_bytes_per_token,
+        max_sequence_tokens: c.single_max_tokens,
         single_max_tokens: c.single_max_tokens,
       },
       concurrency: {
+        effective_total: effectiveTotal,
         effective: effectiveTotal,
         effective_per_rank: Math.floor(effectiveTotal / dp),
         steady_end: steadyEndTotal,
         admission_wave1: admissionWave1Total,
+        memory_total: memoryTotal,
         memory: memoryTotal,
         memory_per_rank: blocksFitPerRank,
         vllm: c.max_concurrency_vllm,
         max_model_len_vllm: c.max_concurrency_vllm,
         typical: c.max_concurrency_typical,
+        max_num_seqs_total: mnsTotal,
         max_num_seqs: mnsTotal,
         max_num_seqs_per_rank: mnsPerRank,
         blocks: {
@@ -178,6 +191,8 @@
       },
     };
   }
+
+  if (global.KVC) global.KVC.resultSnapshot = slim;
 
   function readServicelog(app) {
     if (app && typeof app.readServicelog === "function") {

@@ -11,16 +11,25 @@ import {
   writeManifest,
 } from "./fixtures.mjs";
 
-test("技能发现与激活：无需门控返回正文、工具与参考材料", async () => {
+test("技能发现与激活：激活后返回正文、工具与参考材料", async () => {
   const { client, transport } = await connectServer();
   try {
     const listed = await callTool(client, "list_skills", {});
     assert.equal(listed.result.isError, undefined, listed.text);
     assert.equal(listed.data.ok, true);
     const ids = listed.data.items.map((item) => item.id);
+    assert.deepEqual(listed.data.active_skills, []);
     for (const id of ["profiling-query", "kv-calculator", "vllm-scheduler", "host-analysis", "usage-guide", "community-daily", "web-fetch"]) {
       assert.ok(ids.includes(id), `缺少 Skill ${id}`);
     }
+    const byId = Object.fromEntries(listed.data.items.map((item) => [item.id, item]));
+    assert.ok(byId["kv-calculator"].tools.includes("get_memory_calculator"));
+    assert.ok(byId["kv-calculator"].tools.includes("apply_memory_params"));
+    assert.ok(byId["vllm-scheduler"].tools.includes("get_scheduler_simulator"));
+    assert.ok(byId["vllm-scheduler"].tools.includes("apply_scheduler_params"));
+    assert.ok(byId["profiling-query"].tools.includes("get_workload_analyzer"));
+    assert.ok(byId["host-analysis"].tools.includes("get_host_analyzer"));
+    assert.ok(byId["usage-guide"].tools.includes("get_usage_guide"));
     const webFetch = listed.data.items.find((item) => item.id === "web-fetch");
     assert.deepEqual(webFetch.hostProvidedTools.sort(), ["fetch_url", "read_fetch"]);
     assert.deepEqual(webFetch.tools, []);
@@ -28,7 +37,9 @@ test("技能发现与激活：无需门控返回正文、工具与参考材料",
 
     const activated = await callTool(client, "activate_skill", { id: "profiling-query" });
     assert.equal(activated.result.isError, undefined, activated.text);
-    assert.equal(activated.data.requiresActivation, false);
+    assert.equal(activated.data.requiresActivation, true);
+    assert.equal(activated.data.sessionActivated, true);
+    assert.deepEqual(activated.data.active_skills, ["profiling-query"]);
     assert.ok(activated.data.body.length > 0);
     assert.ok(activated.data.serverTools.includes("get_overview"));
     assert.ok(activated.data.serverTools.includes("get_host_apis"));

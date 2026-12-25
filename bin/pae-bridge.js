@@ -64,6 +64,7 @@ if (command === "init") {
     localHost: value("--local-host", process.env.PAE_BRIDGE_LOCAL_HOST || "127.0.0.1"),
     localPort: Number(value("--local-port", process.env.PAE_BRIDGE_LOCAL_PORT || "8790")),
     workbenchUrl: value("--workbench-url", process.env.PAE_BRIDGE_WORKBENCH_URL || ""),
+    primaryFrontendUrl: value("--primary-frontend-url", process.env.PAE_PRIMARY_FRONTEND_URL || ""),
   })
     .then((bridge) => {
       instance = bridge;
