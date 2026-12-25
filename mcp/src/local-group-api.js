@@ -10,6 +10,7 @@ import {
   getProfilingSegmentPayload,
   getProfilingStore,
 } from "./lib/profiling.js";
+import { authorizeReferenceRoot } from "./reference-roots.js";
 
 const PROFILING_ACTIONS = new Set([
   "get_overview",
@@ -150,7 +151,7 @@ async function profilingState(id) {
   };
 }
 
-export async function localGroupRequest(req, res, url, { sendJson, readBody }) {
+export async function localGroupRequest(req, res, url, { sendJson, readBody, pickDirectory }) {
   const route = url.pathname.slice("/local-api/groups".length);
   try {
     if ((route === "" || route === "/") && req.method === "GET") {
@@ -206,6 +207,30 @@ export async function localGroupRequest(req, res, url, { sendJson, readBody }) {
       await readJsonBody(readBody, req);
       const workbench = await runWorkbenchTool("get_workbench", {});
       return sendJson(res, 200, { ok: true, group: await groupRecord(id, workbench) });
+    }
+    if (parts.length === 2 && parts[1] === "select-reference" && req.method === "POST") {
+      const body = await readJsonBody(readBody, req);
+      const slot = String(body.slot || "profiling");
+      if (slot !== "profiling") throw new Error("目前只支持直接选择 Profiling 目录");
+      if (typeof pickDirectory !== "function") throw new Error("当前环境不支持系统目录选择器");
+      const selected = await pickDirectory();
+      if (!selected) {
+        const workbench = await runWorkbenchTool("get_workbench", {});
+        return sendJson(res, 200, { ok: true, cancelled: true, ...(await groupListPayload(workbench)) });
+      }
+      const root = await authorizeReferenceRoot(selected);
+      const workbench = await runWorkbenchTool("manage_workbench", {
+        action: "reference",
+        group: id,
+        slot,
+        root_id: root.id,
+        path: ".",
+        name: root.name,
+      });
+      return sendJson(res, 200, {
+        ...(await groupListPayload(workbench)),
+        selected_root: { id: root.id, name: root.name },
+      });
     }
     if (parts.length === 3 && parts[1] === "profiling" && parts[2] === "state" && req.method === "GET") {
       return sendJson(res, 200, await profilingState(id));

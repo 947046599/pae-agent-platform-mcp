@@ -5,7 +5,10 @@ import { once } from "node:events";
 import { createHttpServer } from "../src/http-server.js";
 import { getWorkbenchContext } from "../src/lib/workbench-context.js";
 import { callTool } from "../src/server.js";
-import { makeTempRoot, removeTempRoot } from "./fixtures.mjs";
+import fsp from "node:fs/promises";
+import path from "node:path";
+import { addWebLinkCsvGroup, makeTempRoot, removeTempRoot, writeManifest } from "./fixtures.mjs";
+import { configureReferenceRootStore } from "../src/reference-roots.js";
 
 async function listen(server) {
   server.listen(0, "127.0.0.1");
@@ -196,4 +199,63 @@ test("本地组 API 暴露授权引用根但不暴露绝对路径", async t => {
   assert.equal(data.roots.length, 1);
   assert.match(data.roots[0].id, /^[a-f0-9]{16}$/);
   assert.equal(data.roots[0].path, undefined);
+});
+
+test("工作台直接选择 Profiling 目录并持久化为授权引用", async t => {
+  const dataRoot = await makeTempRoot();
+  const donorRoot = await makeTempRoot();
+  const selectedParent = await makeTempRoot();
+  const donor = await addWebLinkCsvGroup(donorRoot, "donor", "whole");
+  const selected = path.join(selectedParent, "profiling");
+  await fsp.rename(path.join(donor, "profiling"), selected);
+  await writeManifest(dataRoot, "picked", { name: "直接选择" });
+  const previousRoot = process.env.PAE_MCP_DATA_ROOT;
+  process.env.PAE_MCP_DATA_ROOT = dataRoot;
+  configureReferenceRootStore(path.join(dataRoot, ".reference-roots.json"));
+  const bridge = await createHttpServer({
+    host: "127.0.0.1",
+    port: 0,
+    authMode: "none",
+    mcpEnabled: false,
+    directoryPicker: async () => selected,
+  });
+  t.after(async () => {
+    configureReferenceRootStore(null);
+    await bridge.close();
+    if (previousRoot === undefined) delete process.env.PAE_MCP_DATA_ROOT;
+    else process.env.PAE_MCP_DATA_ROOT = previousRoot;
+    await removeTempRoot(dataRoot);
+    await removeTempRoot(donorRoot);
+    await removeTempRoot(selectedParent);
+  });
+  const base = `http://127.0.0.1:${bridge.port}`;
+  const selectedResponse = await fetch(
+    base + "/local-api/groups/picked/select-reference",
+    {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ slot: "profiling" }),
+    },
+  );
+  const selectedPayload = await selectedResponse.json();
+  assert.equal(selectedResponse.status, 200);
+  assert.equal(selectedPayload.selected_root.name, "profiling");
+  assert.equal(selectedPayload.selected_root.path, undefined);
+  assert.equal(JSON.stringify(selectedPayload).includes(selectedParent), false);
+  assert.equal(
+    selectedPayload.records.find(record => record.id === "picked").members.profiling,
+    "profiling",
+  );
+  const manifest = JSON.parse(
+    await fsp.readFile(path.join(dataRoot, "picked", "pae-group.json"), "utf8"),
+  );
+  assert.equal(manifest.profiling.mode, "reference");
+  assert.equal(manifest.profiling.path, ".");
+  assert.equal(JSON.stringify(manifest).includes(selectedParent), false);
+  const roots = await fetch(base + "/local-api/reference-roots").then(response => response.json());
+  assert.equal(roots.roots.length, 1);
+  assert.equal(roots.roots[0].path, undefined);
+  configureReferenceRootStore(path.join(dataRoot, ".reference-roots.json"));
+  const reloadedRoots = await fetch(base + "/local-api/reference-roots").then(response => response.json());
+  assert.equal(reloadedRoots.roots.length, 1, "桥重启后仍能恢复用户直接选择的目录");
 });

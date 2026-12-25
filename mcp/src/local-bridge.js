@@ -6,7 +6,7 @@ import { callTool } from "./server.js";
 import { readRegisteredResource } from "./tools/model-structure.js";
 import { safeErrorMessage } from "./errors.js";
 import { newWebLinkContext, runWithWebLinkContext } from "./lib/web-link.js";
-import { listReferenceRoots } from "./reference-roots.js";
+import { configureReferenceRootStore, listReferenceRoots } from "./reference-roots.js";
 
 function identityPath(configured) {
   return configured || path.join(os.homedir(), ".pae-bridge", "identity.json");
@@ -146,8 +146,9 @@ async function executeJob(job) {
 export async function runLocalBridge(options = {}) {
   const dataRoot = String(process.env.PAE_MCP_DATA_ROOT || "").trim();
   if (!dataRoot) throw new Error("本地数据桥必须配置 PAE_MCP_DATA_ROOT");
-  await listReferenceRoots({ includePaths: true });
   const stateFile = identityPath(options.stateFile);
+  configureReferenceRootStore(path.join(path.dirname(stateFile), "reference-roots.json"));
+  await listReferenceRoots({ includePaths: true });
   const saved = await readCredential(stateFile);
   if (!saved) throw new Error("未找到永久设备身份；请先运行 pae-bridge init");
   const gatewayUrl = String(options.gatewayUrl || saved.gatewayUrl || "").replace(/\/+$/, "");

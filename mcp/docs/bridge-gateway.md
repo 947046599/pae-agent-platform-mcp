@@ -74,13 +74,13 @@ pae-bridge run
 PAE_BRIDGE_READY {"deviceId":"...","mcpUrl":"https://pae.example.com/mcp","workbenchUrl":"http://127.0.0.1:8790/workbench"}
 ```
 
-需要引用大型 Profiling 时，在 `run` 命令中增加授权根目录：
+需要引用大型 Profiling 时，直接在工作台点击“引用已有 Profiling 目录”，系统目录选择器会把用户选择的实际目录登记为本机只读授权根：
 
 ```powershell
-pae-bridge run --data-root D:\PAE数据 --local-port 8790 --reference-root D:\ProfilingData
+pae-bridge run --data-root D:\PAE数据 --local-port 8790
 ```
 
-`--reference-root` 可以重复。数据组只保存根 ID 和相对路径，分析直接读取原位置，不复制文件。未授权的目录、路径穿越和越界符号链接会被拒绝。
+选择结果保存在用户电脑的 `~/.pae-bridge/reference-roots.json`，重启后仍然有效，不需要 `--reference-root`。数据组只保存根 ID、相对路径和显示名，分析直接读取原位置，不复制文件。绝对路径不会返回到页面或云端；路径穿越和越界符号链接会被拒绝。高级部署仍可使用可重复的 `--reference-root`。
 
 本地工作台直接访问用户电脑上的 `D:\PAE数据`。
 

@@ -169,6 +169,25 @@ function (root) {
     });
   }
 
+  function selectReferenceDirectory(groupId, slot) {
+    if (!groupId || !slot) return Promise.reject(new Error("请选择数据组及 Profiling 目录"));
+    return detectBridge().then(function (mode) {
+      if (mode !== "bridge") return Promise.reject(new Error("当前未通过本地数据桥访问"));
+      return bridgeRequest("/" + encodeURIComponent(groupId) + "/select-reference", {
+        method: "POST",
+        body: JSON.stringify({ slot: slot })
+      }).then(function (data) {
+        if (data.cancelled) return { cancelled: true, rec: cache.rec };
+        applyBridgeList(data);
+        return {
+          cancelled: false,
+          root: data.selected_root || null,
+          rec: cache.rec
+        };
+      });
+    });
+  }
+
   function removeSource(groupId, slot) {
     if (!groupId || REMOVABLE_SOURCES.indexOf(slot) < 0) return Promise.resolve(null);
     return detectBridge().then(function (mode) {
@@ -636,6 +655,7 @@ function (root) {
     removeSource: removeSource,
     listReferenceRoots: listReferenceRoots,
     referenceSource: referenceSource,
+    selectReferenceDirectory: selectReferenceDirectory,
     bridgeMode: detectBridge,
     findProfilingOwner: findProfilingOwner,
     refreshCache: refreshCache,

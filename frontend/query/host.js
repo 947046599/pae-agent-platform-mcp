@@ -463,55 +463,35 @@
     return g.patchMembers(gid, { profiling: datasetId || null });
   }
 
-  function chooseReferenceRoot(g, roots) {
-    var lines = roots.map(function (root, index) {
-      return (index + 1) + '. ' + root.name + ' (' + root.id + ')';
-    }).join('\n');
-    var msg = '选择 Profiling 授权根目录：\n' + lines;
-    var answer = g && typeof g.prompt === 'function' ? g.prompt(msg, '1') : window.prompt(msg, '1');
-    if (answer == null) return null;
-    var text = String(answer).trim();
-    var index = Number(text);
-    if (Number.isInteger(index) && index >= 1 && index <= roots.length) return roots[index - 1];
-    return roots.find(function (root) { return root.id === text || root.name === text; }) || null;
-  }
-
   function mountProfilingReference(gid, g, oldId) {
     setWork(true);
     if (typeof clearLog === 'function') clearLog();
     showProg(true);
-    setProg(0, '选择 Profiling 引用目录');
-    return g.listReferenceRoots().then(function (roots) {
-      if (!roots.length) {
-        throw new Error('本地数据桥未配置 --reference-root，请先授权 Profiling 根目录');
+    setProg(0, '请在系统窗口中选择 Profiling 原始目录');
+    return g.selectReferenceDirectory(gid, 'profiling').then(function (selected) {
+      if (!selected || selected.cancelled) {
+        setProg(0, '已取消');
+        return null;
       }
-      var root = chooseReferenceRoot(g, roots);
-      if (!root) return null;
-      var msg = '输入 ' + root.name + ' 内的 Profiling 相对路径（只登记引用，不复制文件）：';
-      var raw = g && typeof g.prompt === 'function' ? g.prompt(msg, '') : window.prompt(msg, '');
-      if (raw == null) return null;
-      var rel = String(raw).trim().replace(/\\/g, '/');
-      if (!rel) throw new Error('Profiling 相对路径不能为空');
-      var name = rel.split('/').filter(Boolean).pop() || 'profiling';
-      return g.referenceSource(gid, 'profiling', root.id, rel, name).then(function (rec) {
-        if (oldId && oldId !== name && root.PA.store && root.PA.store.deleteDataset) {
-          root.PA.store.deleteDataset(oldId).catch(function () { return null; });
-        }
-        clearProfiling();
-        notify({
-          type: 'pae-query',
-          action: 'activated',
-          source: 'profiling',
-          ready: true,
-          id: gid,
-          bridge: true,
-          label: groupLabel(),
-          group_id: gid
-        });
-        setStatus('已引用 Profiling 目录「' + root.name + '/' + rel + '」（不复制文件）', 'ok');
-        setProg(1, '已登记 Profiling 引用');
-        return rec;
+      var selectedRoot = selected.root || { name: 'profiling' };
+      var rec = selected.rec || null;
+      if (oldId && oldId !== selectedRoot.name && root.PA.store && root.PA.store.deleteDataset) {
+        root.PA.store.deleteDataset(oldId).catch(function () { return null; });
+      }
+      clearProfiling();
+      notify({
+        type: 'pae-query',
+        action: 'activated',
+        source: 'profiling',
+        ready: true,
+        id: gid,
+        bridge: true,
+        label: groupLabel(),
+        group_id: gid
       });
+      setStatus('已引用 Profiling 目录「' + selectedRoot.name + '」（不复制文件）', 'ok');
+      setProg(1, '已登记 Profiling 引用');
+      return rec;
     }).catch(function (error) {
       var msg = (error && error.message) || String(error || '引用 Profiling 失败');
       setStatus(msg, 'bad');

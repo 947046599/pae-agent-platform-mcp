@@ -73,26 +73,22 @@ pae-bridge run --data-root D:\PAE数据 --local-port 8790 --primary-frontend-url
 
 ## 引用大型 Profiling 目录
 
-大型 Profiling 不需要上传或复制。启动数据桥时显式授权一个或多个本地根目录：
+大型 Profiling 不需要上传、复制或预先配置授权根目录。数据桥正常启动后，在工作台或统一页面点击“引用已有 Profiling 目录”，系统会直接弹出文件夹选择器。选择存有 `ASCEND_PROFILER_OUTPUT` 或 `kernel_detail*.csv` 的实际 Profiling 目录即可。
 
 ```powershell
-pae-bridge run --data-root D:\PAE数据 --local-port 8790 --reference-root D:\ProfilingData
+pae-bridge run --data-root D:\PAE数据 --local-port 8790
 ```
 
-`--reference-root` 可以重复传入多个目录。然后在工作台点击“引用已有 Profiling 目录”，选择授权根并填写相对路径，例如：
-
-```text
-models/Qwen3.5-27B/profiling
-```
+系统选择器返回后直接挂载该目录，不再要求选择授权根或输入相对路径。授权记录保存在本机 `~/.pae-bridge/reference-roots.json`，重启数据桥后仍然有效。高级脚本或批量部署仍可继续使用可重复的 `--reference-root` 参数。
 
 引用模式具有以下边界：
 
-- 原始文件保留在 `D:\ProfilingData`，不复制到数据组目录。
-- 数据组清单只记录根目录 ID、相对路径和显示名，不记录绝对路径。
+- 原始文件保留在用户电脑所选目录，不复制到数据组目录。
+- 数据组清单只记录本机根目录 ID、相对路径和显示名，不记录绝对路径。
 - Profiling 分析直接读取原始目录。
 - 路径穿越和指向授权根之外的符号链接会被拒绝。
 - 解除引用只修改数据组清单，不删除原始文件。
-- 授权根目录在 `PAE_BRIDGE_REFERENCE_ROOTS` 环境变量中配置；CLI 参数会写入该变量。
+- 页面接口只返回授权根的显示名和随机 ID，不返回绝对路径。
 
 ## 打开本地工作台
 

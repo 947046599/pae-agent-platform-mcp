@@ -16,6 +16,7 @@ import { updateWorkbenchContext } from "./lib/workbench-context.js";
 import { proxyPrimary } from "./primary-proxy.js";
 import { localGroupRequest } from "./local-group-api.js";
 import { listReferenceRoots } from "./reference-roots.js";
+import { pickReferenceDirectory } from "./lib/directory-picker.js";
 
 const NAME = "pae-local-data-plane";
 export const PROTOCOL_PATH = "/mcp";
@@ -299,7 +300,13 @@ export async function createHttpServer(overrides = {}) {
     }
     if (url.pathname === "/local-api/groups" || url.pathname.startsWith("/local-api/groups/")) {
       if (!localSameOrigin(req)) return sendJson(res, 403, { ok: false, message: "请从本机同源页面访问" });
-      return localGroupRequest(req, res, url, { sendJson, readBody });
+      return localGroupRequest(req, res, url, {
+        sendJson,
+        readBody,
+        pickDirectory: typeof config.directoryPicker === "function"
+          ? config.directoryPicker
+          : pickReferenceDirectory,
+      });
     }
     if (url.pathname === "/workbench" || url.pathname.startsWith("/workbench/")) {
       if (url.pathname === "/workbench/upload") req.setTimeout(120000);

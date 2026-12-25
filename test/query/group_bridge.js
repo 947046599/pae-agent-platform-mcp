@@ -36,6 +36,18 @@ globalThis.fetch = function (url, init) {
     uploadGroup.members.scheduler.log = 'upload.log';
     return response({ ok: true, group: uploadGroup });
   }
+  if (/^\/local-api\/groups\/[^/]+\/select-reference$/.test(url) && method === 'POST') {
+    var pickedId = decodeURIComponent(/^\/local-api\/groups\/([^/]+)\/select-reference/.exec(url)[1]);
+    var pickedGroup = groups.find(function (item) { return item.id === pickedId; });
+    pickedGroup.members.profiling = 'ProfilingData';
+    return response({
+      ok: true,
+      active: active,
+      items: groups,
+      records: groups,
+      selected_root: { id: '1234567890abcdef', name: 'ProfilingData' }
+    });
+  }
   if (url === '/local-api/groups' && method === 'GET') {
     return response({
       ok: true, active: active, items: groups.map(function (g) { return { id: g.id, name: g.name }; }),
@@ -124,6 +136,10 @@ group.create('组A')
       return group.removeSource('g1', 'profiling');
     }).then(function (rec) {
       ok(rec.members.profiling === null, '移除 Profiling 后桥侧状态同步清空');
+      return group.selectReferenceDirectory('g1', 'profiling');
+    }).then(function (selected) {
+      ok(selected.root && selected.root.name === 'ProfilingData', '直接选择目录无需授权的根列表');
+      ok(selected.rec.members.profiling === 'ProfilingData', '系统选择结果立即挂载到当前组');
     });
   })
   .then(function () {

@@ -64,7 +64,7 @@ http://127.0.0.1:8790/
 
 `--primary-frontend-url` 只需在首次切换到统一入口时传入；配置会写入这台电脑的永久设备身份，后续重启不需要重复携带。未配置该地址时，`/workbench` 仍作为独立数据源管理入口保留。
 
-大型 Profiling 不需要复制。可用 `--reference-root D:\ProfilingData`（可重复）授权原始目录根，再在工作台点“引用已有 Profiling 目录”，填写该根目录内的相对路径。数据组只保存授权根 ID、相对路径和显示名。
+大型 Profiling 不需要复制。在工作台点“引用已有 Profiling 目录”，本地数据桥会直接弹出系统目录选择器；选择实际的 Profiling 输出目录后立即完成只读引用，不需要预先配置 `--reference-root`，也不需要填写相对路径。选择结果保存在本机 `~/.pae-bridge/reference-roots.json`，重启后继续有效；数据组只保存本机根 ID、`.` 和显示名，不上传绝对路径。
 
 数据桥主动连接云端，不需要公网 IP，也不需要开放入站端口。完整步骤见 [用户使用说明](docs/user-guide.md)。
 

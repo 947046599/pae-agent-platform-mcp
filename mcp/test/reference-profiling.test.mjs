@@ -115,6 +115,6 @@ test("Profiling 引用拒绝未授权根目录和路径穿越", async () => {
 test("工作台显示引用已有 Profiling 目录入口", async () => {
   const source = await fsp.readFile(new URL("../runtime/workbench/index.html", import.meta.url), "utf8");
   assert.match(source, /引用已有 Profiling 目录/);
-  assert.match(source, /return manage\("reference",item\.group/);
-  assert.match(source, /不复制、不上传文件/);
+  assert.match(source, /select-reference/);
+  assert.match(source, /不复制/);
 });

@@ -3,9 +3,47 @@ import fsp from "node:fs/promises";
 import path from "node:path";
 import { ToolError } from "./errors.js";
 
+let selectedStore = null;
+let selectedRoots = [];
+let selectedLoaded = false;
+let persistChain = Promise.resolve();
+
 function inside(base, target) {
   const rel = path.relative(base, target);
   return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel));
+}
+
+export function configureReferenceRootStore(filename) {
+  selectedStore = filename ? path.resolve(filename) : null;
+  selectedRoots = [];
+  selectedLoaded = false;
+  persistChain = Promise.resolve();
+}
+
+async function loadSelectedRoots() {
+  if (selectedLoaded) return selectedRoots;
+  selectedLoaded = true;
+  if (!selectedStore) return selectedRoots;
+  try {
+    const value = JSON.parse(await fsp.readFile(selectedStore, "utf8"));
+    selectedRoots = Array.isArray(value?.roots)
+      ? value.roots.filter((item) => typeof item === "string" && item.trim()).map((item) => path.resolve(item))
+      : [];
+  } catch (error) {
+    if (error.code !== "ENOENT") selectedRoots = [];
+  }
+  return selectedRoots;
+}
+
+function saveSelectedRoots() {
+  if (!selectedStore) return Promise.resolve();
+  persistChain = persistChain.then(async () => {
+    await fsp.mkdir(path.dirname(selectedStore), { recursive: true });
+    const temporary = `${selectedStore}.pending-${process.pid}-${Date.now()}`;
+    await fsp.writeFile(temporary, JSON.stringify({ version: 1, roots: selectedRoots }, null, 2), { mode: 0o600 });
+    await fsp.rename(temporary, selectedStore);
+  });
+  return persistChain;
 }
 
 function configuredPaths() {
@@ -30,28 +68,50 @@ function rootId(realPath) {
   return crypto.createHash("sha256").update(realPath).digest("hex").slice(0, 16);
 }
 
+async function rootFromPath(configured, { strict = true } = {}) {
+  let real;
+  try {
+    real = await fsp.realpath(path.resolve(configured));
+  } catch {
+    if (!strict) return null;
+    throw new ToolError("missing_reference_root", "配置的引用根目录不存在或不可读取");
+  }
+  const stat = await fsp.stat(real);
+  if (!stat.isDirectory()) {
+    if (!strict) return null;
+    throw new ToolError("invalid_reference_root", "引用根必须指向目录");
+  }
+  return {
+    id: rootId(real),
+    name: path.basename(real) || "reference-root",
+    path: real,
+  };
+}
+
 export async function listReferenceRoots({ includePaths = false } = {}) {
   const roots = [];
   const seen = new Set();
-  for (const configured of configuredPaths()) {
-    let real;
-    try {
-      real = await fsp.realpath(path.resolve(configured));
-    } catch {
-      throw new ToolError("missing_reference_root", "配置的引用根目录不存在或不可读取");
-    }
-    const stat = await fsp.stat(real);
-    if (!stat.isDirectory()) throw new ToolError("invalid_reference_root", "引用根必须指向目录");
-    const id = rootId(real);
-    if (seen.has(id)) continue;
-    seen.add(id);
-    roots.push({
-      id,
-      name: path.basename(real) || "reference-root",
-      ...(includePaths ? { path: real } : {}),
-    });
+  const configured = [
+    ...configuredPaths().map((item) => ({ item, strict: true })),
+    ...(await loadSelectedRoots()).map((item) => ({ item, strict: false })),
+  ];
+  for (const { item, strict } of configured) {
+    const root = await rootFromPath(item, { strict });
+    if (!root || seen.has(root.id)) continue;
+    seen.add(root.id);
+    roots.push(includePaths ? root : { id: root.id, name: root.name });
   }
   return roots;
+}
+
+export async function authorizeReferenceRoot(selectedPath) {
+  const root = await rootFromPath(selectedPath);
+  const existing = (await listReferenceRoots({ includePaths: true })).find((item) => item.id === root.id);
+  if (existing) return existing;
+  const saved = await loadSelectedRoots();
+  saved.push(root.path);
+  await saveSelectedRoots();
+  return root;
 }
 
 export async function findReferenceRoot(id) {
