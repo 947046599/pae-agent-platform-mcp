@@ -72,9 +72,7 @@ function createWorkbenchContext(send) {
     suspended = false;
     publish({ activate: true });
   });
-  setInterval(() => {
-    if (!document.hidden) publish({ heartbeat: true });
-  }, 3000);
+  setInterval(() => publish({ heartbeat: true }), 3000);
   function deliver(apply) {
     if (!port || !apply || current.page !== apply.page) return;
     port.postMessage({ kind: "apply", id: apply.id, params: apply.params });

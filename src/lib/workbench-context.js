@@ -3,7 +3,9 @@ import { cleanPageState, workbenchPages } from "./workbench-context-fields.js";
 
 const tabIdPattern = /^[a-f0-9]{32}$/;
 const groupPattern = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
-const expireMs = 15_000;
+const visibleExpireMs = 15_000;
+// 隐藏标签页的定时器会被浏览器降到约每分钟一次。
+const backgroundExpireMs = 120_000;
 const applyWaitMinMs = 50;
 const applyWaitMaxMs = 15_000;
 const tabs = new Map();
@@ -13,6 +15,7 @@ let applyOrder = 0;
 
 function prune(now) {
   for (const [id, tab] of tabs) {
+    const expireMs = tab.visible || tab.closed ? visibleExpireMs : backgroundExpireMs;
     if (now - tab.updatedAt >= expireMs) tabs.delete(id);
   }
 }
